@@ -1,9 +1,8 @@
 # Features
 
-A project-wide replace is easy to start and hard to trust. The usual tools
-either apply everything or make you edit a results buffer by hand, and both
-answers are wrong for the common case: most of the hits are right, a few are
-not, and you want to see which is which before anything is written.
+A project-wide search and replace that shows every hit before anything is
+written: each occurrence can be selected or skipped on its own, and the result
+can be previewed, exported or undone.
 
 | Area | Does |
 | --- | --- |

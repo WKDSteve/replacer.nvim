@@ -2,9 +2,8 @@
 
 Every feature here is documented on its own in
 [`docs/FEATURES/`](FEATURES/README.md), and the exact grammar in
-[`docs/commands.md`](commands.md). This is the different question: once
-several features exist, *how do they actually combine* into something worth
-reaching for regularly, rather than once after install and never again.
+[`docs/commands.md`](commands.md). This page shows how they are used
+together in daily work.
 
 ## Pick a backend once, then stop thinking about it
 

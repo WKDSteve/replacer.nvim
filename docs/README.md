@@ -1,6 +1,6 @@
 # replacer.nvim documentation
 
-The [README](../README.md) is the shop window. This is the reference: one file
+The [README](../README.md) gives the overview. This is the reference: one file
 per question, so nothing has to be read end to end.
 
 ## Getting it running
