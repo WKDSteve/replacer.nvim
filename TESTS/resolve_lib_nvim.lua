@@ -5,7 +5,7 @@
 -- `lib.nvim.*` (replacer.notify, replacer.gitfiles, ...) dies on the first
 -- require. This puts lib.nvim on the path before any suite requires replacer.
 --
--- Loaded with `dofile`, never `require`: the whole point is to run *before*
+-- Loaded with `dofile`, never `require`: the point is to run *before*
 -- lib.nvim is requireable, so it cannot itself live under `lua/lib/`. It is
 -- kept as one shared file rather than pasted into all three runners so the
 -- three copies cannot drift apart.
