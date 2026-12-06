@@ -143,6 +143,11 @@ See `.github/workflows/ci.yml` for the CI call.
   `utf8_offsets.lua` (and the `:ReplaceDebug test` subcommand that ran it)
   was deleted: `async_utf8.lua` and `feature_smoke.lua` cover the UTF-8
   offsets, and two of its checks had been failing for a long time.
+- `tree_drive.lua` — replacer.nvim in the real own tree of filetree.nvim, on
+  that plugin's bench `TESTS/native_drive.lua`: the action on its key and in
+  the context menu, on a file and a folder, and a question given up. Not in
+  the suite: filetree.nvim is no dependency of replacer.nvim. Run
+  `FILETREE_NVIM_DIR=<checkout> nvim --clean --headless -u NONE -l TESTS/tree_drive.lua`.
 
 ## Deliberately excluded from any suite
 

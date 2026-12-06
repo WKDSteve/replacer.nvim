@@ -17,6 +17,8 @@ local NOT_SPECS = {
   ["resolve_lib_nvim.lua"] = true,
   ["resolve_ui_nvim.lua"] = true,
   ["health_debug.lua"] = true,
+  -- the run through the own tree of filetree.nvim: needs $FILETREE_NVIM_DIR, run by filetree.nvim's side
+  ["tree_drive.lua"] = true,
 }
 
 local pass, fail = 0, 0
