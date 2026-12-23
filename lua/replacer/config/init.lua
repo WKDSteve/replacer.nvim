@@ -321,8 +321,8 @@ local function validate(cfg)
     out.tree = valid and { key = key or nil } or out.tree
   end
   out.history_max_entries = as_pos_int(cfg.history_max_entries) or out.history_max_entries
-  -- `as_pos_int` would reject 0, and 0 is meaningful here: redraw on every
-  -- chunk, no throttling at all.
+  -- Not `as_pos_int`: a fraction is floored here, not dropped. 0 is meaningful:
+  -- redraw on every chunk, no throttling at all.
   if type(cfg.progress_throttle_ms) == "number" and cfg.progress_throttle_ms >= 0 then
     out.progress_throttle_ms = math.floor(cfg.progress_throttle_ms)
   end
