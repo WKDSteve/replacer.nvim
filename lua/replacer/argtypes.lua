@@ -142,6 +142,28 @@ function M.register()
       return out
     end,
   })
+
+  -- `:ReplaceBatch {source}`: the keywords of `batch.lua`'s read_source, then files. The one-character
+  -- aliases (`+`, `"`) and `qf` are not offered: they are shorter than a <Tab>.
+  composer.register_type("RP_BATCH_SOURCE", {
+    validate = function(raw)
+      return true, raw, nil
+    end,
+    complete = function(arg_lead)
+      local out = prefixed({ "clipboard", "quickfix", "unnamed" }, arg_lead)
+      local ok, files = pcall(vim.fn.getcompletion, arg_lead, "file")
+      return vim.list_extend(out, ok and files or {})
+    end,
+  })
+
+  composer.register_type("RP_PRESET_NAME", {
+    validate = function(raw)
+      return true, raw, nil
+    end,
+    complete = function(arg_lead)
+      return prefixed(require("replacer.presets").names(), arg_lead)
+    end,
+  })
 end
 
 M.CHANGED_KINDS = CHANGED_KINDS

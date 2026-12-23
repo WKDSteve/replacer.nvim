@@ -265,6 +265,7 @@ local USAGE = "Usage: :ReplaceBatch[!] {source} [scope] [--flags]   "
 function M.register(run_fun)
   local usercmd = require("lib.nvim.bindings.usercmd")
   local command = require("replacer.command")
+  local completion = require("replacer.completion")
 
   usercmd.create("ReplaceBatch", function(opts)
     local raw = (type(opts.args) == "string") and opts.args or ""
@@ -297,7 +298,15 @@ function M.register(run_fun)
     end
 
     M.run(positionals[1], positionals[2] or "", req, run_fun)
-  end, { nargs = "+", bang = true, desc = USAGE })
+  end, {
+    nargs = "+",
+    bang = true,
+    complete = completion.make({
+      { name = "source", type = "RP_BATCH_SOURCE" },
+      command.scope_arg(),
+    }, command.FLAGS),
+    desc = USAGE,
+  })
 end
 
 return M

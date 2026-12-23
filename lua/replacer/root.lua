@@ -157,6 +157,7 @@ local USAGE = "Usage: :ReplaceRoot[!] {old} {new} [--flags]   (scope is auto-det
 function M.register(run_fun)
   local usercmd = require("lib.nvim.bindings.usercmd")
   local command = require("replacer.command")
+  local completion = require("replacer.completion")
   local notify = require("replacer.util.notify")
 
   usercmd.create("ReplaceRoot", function(opts)
@@ -214,6 +215,10 @@ function M.register(run_fun)
   end, {
     nargs = "+",
     bang = true,
+    complete = completion.make({
+      { name = "old", type = "STRING" },
+      { name = "new", type = "STRING" },
+    }, command.FLAGS),
     desc = "Replace with an auto-detected project root as scope: :ReplaceRoot[!] {old} {new} [--flags]",
   })
 end

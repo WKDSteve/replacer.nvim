@@ -34,7 +34,27 @@ return {
   -- stdpath('data')/lazy/<name>.
   deps = { "lib.nvim", "ui.nvim" },
   -- The child editor of the conformance check has no picker (telescope, fzf, snacks): that is its environment, not a fault.
-  conformance = { health_env = { "No picker" } },
+  conformance = {
+    health_env = { "No picker" },
+    waivers = {
+      {
+        check = "K5",
+        rule = "UI-22",
+        text = ":ReplaceEscape",
+        level = "warn",
+        expires = "2027-04-14",
+        reason = "free text: the argument is the literal text to escape, there is no list to offer (UI-26)",
+      },
+      {
+        check = "K5",
+        rule = "UI-22",
+        text = ":ReplaceTest",
+        level = "warn",
+        expires = "2027-04-14",
+        reason = "free text: a regex and a sample line the user makes up, there is no list to offer (UI-26)",
+      },
+    },
+  },
   -- "none" = all specs in one nvim, "file" = one nvim per spec file
   -- (nothing leaks from one file into the next).
   isolated = "file",

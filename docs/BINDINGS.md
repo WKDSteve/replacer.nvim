@@ -48,6 +48,17 @@ offering existing paths would suggest `lua/replacer/command.lua` where the flag
 wants `**/*.lua` — a candidate that is accepted, matches a single file, and
 silently narrows the replacement. `--context=`/`--max-filesize=` are integers.
 
+The commands around `:Replace` complete the same way:
+
+| Command | Completes to |
+| --- | --- |
+| `:ReplaceRoot` | the flags of `:Replace` |
+| `:ReplaceBatch` | `{source}`: `clipboard`, `quickfix`, `unnamed` and file paths; then `[scope]` and the flags |
+| `:ReplaceSavePreset` | `{name}`: the saved names (saving under one replaces it); then `[scope]` and the flags |
+| `:ReplaceFNames` | `[scope]`, and the flags it acts on: `--dry`, `--all`, `--hidden`, `--no-hidden` |
+
+`:ReplaceEscape` and `:ReplaceTest` take free text and complete nothing.
+
 See [`lua/replacer/argtypes.lua`](../lua/replacer/argtypes.lua).
 
 ---

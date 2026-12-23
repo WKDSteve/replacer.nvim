@@ -250,6 +250,58 @@ local function main()
   end
 
   ------------------------------------------------------------------------------
+  -- 1b2) The commands that are no composer verbs complete from replacer.completion
+  ------------------------------------------------------------------------------
+  do
+    local presets = require("replacer.presets")
+    local names = presets.names
+    presets.names = function()
+      return { "lua-only", "docs" }
+    end
+
+    ---@param line string
+    ---@param want string
+    local function offers(line, want)
+      local got = tab_candidates(line)
+      check(
+        "complete: `" .. line .. "` offers " .. want,
+        contains(got, want),
+        table.concat(got, " ")
+      )
+    end
+    ---@param line string
+    ---@param unwanted string
+    local function offers_not(line, unwanted)
+      check(
+        "complete: `" .. line .. "` does not offer " .. unwanted,
+        not contains(tab_candidates(line), unwanted)
+      )
+    end
+
+    offers("ReplaceRoot foo bar --d", "--dry")
+    offers("ReplaceRoot foo bar --changed=st", "--changed=staged")
+    offers_not("ReplaceRoot foo bar ", "cwd") -- the scope is detected, not typed
+
+    offers("ReplaceBatch cl", "clipboard")
+    offers("ReplaceBatch READ", "README.md")
+    offers("ReplaceBatch clipboard ", "cwd")
+    offers("ReplaceBatch clipboard cwd --d", "--dry")
+
+    offers("ReplaceSavePreset lua", "lua-only")
+    offers_not("ReplaceSavePreset lua", "docs")
+    offers_not('ReplaceSavePreset x "foo bar" ', "cwd") -- {new}: the quoted run is one token
+    offers('ReplaceSavePreset x "foo bar" baz ', "cwd")
+    offers("ReplaceSavePreset x a b --d", "--dry")
+
+    offers("ReplaceFNames foo bar ", "cwd")
+    offers("ReplaceFNames foo bar --d", "--dry")
+    offers("ReplaceFNames foo bar --no-h", "--no-hidden")
+    offers_not("ReplaceFNames foo bar --r", "--regex") -- accepted, but without effect there
+
+    presets.names = names
+  end
+
+  ------------------------------------------------------------------------------
   -- 1c) The handler's tokenizer and composer's quote-aware cut agree
   ------------------------------------------------------------------------------
   -- The flag is only right while command.tokenize (what the handlers use) and

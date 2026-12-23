@@ -174,6 +174,7 @@ local SAVE_USAGE = "Usage: :ReplaceSavePreset {name} {old} {new} [scope] [--flag
 function M.register(run_fun)
   local usercmd = require("lib.nvim.bindings.usercmd")
   local command = require("replacer.command")
+  local completion = require("replacer.completion")
 
   usercmd.create("ReplaceSavePreset", function(opts)
     local raw = (type(opts.args) == "string") and opts.args or ""
@@ -213,7 +214,17 @@ function M.register(run_fun)
 
     M.save(name, req)
     notify.info(string.format("preset '%s' saved: %s -> %s", name, req.old, req.new))
-  end, { nargs = "+", desc = SAVE_USAGE })
+  end, {
+    nargs = "+",
+    -- the names that exist: saving under one of them replaces that preset
+    complete = completion.make({
+      { name = "name", type = "RP_PRESET_NAME" },
+      { name = "old", type = "STRING" },
+      { name = "new", type = "STRING" },
+      command.scope_arg(),
+    }, command.FLAGS),
+    desc = SAVE_USAGE,
+  })
 
   usercmd.create("ReplacePreset", function(opts)
     local name = (type(opts.args) == "string") and opts.args or ""

@@ -264,6 +264,7 @@ local USAGE = "Usage: :ReplaceFNames[!] {old} {new} [scope] [--dry]"
 function M.register()
   local usercmd = require("lib.nvim.bindings.usercmd")
   local command = require("replacer.command")
+  local completion = require("replacer.completion")
   local confirm = require("ui.kit.confirm")
 
   usercmd.create("ReplaceFNames", function(opts)
@@ -373,7 +374,17 @@ function M.register()
         end
       end,
     })
-  end, { nargs = "+", bang = true, desc = USAGE })
+  end, {
+    nargs = "+",
+    bang = true,
+    -- only the flags this command acts on; the others are accepted and change nothing here
+    complete = completion.make({
+      { name = "old", type = "STRING" },
+      { name = "new", type = "STRING" },
+      command.scope_arg(),
+    }, completion.flags({ "dry", "all", "hidden", "no-hidden" })),
+    desc = USAGE,
+  })
 end
 
 return M
