@@ -994,7 +994,9 @@ In regex mode (--regex), {new} may reference \(...\) capture groups from
     :Replace "\(\w\+\)=\(\w\+\)" "\2_\1" % --regex
 <
 turns "foo=bar" into "bar_foo". A reference beyond what the pattern actually
-captured expands to "". See also |:ReplaceEscape| and |:ReplaceTest| for
+captured expands to "". The groups are read as a Vim regex: a match that this
+does not find (a pattern in ripgrep's own syntax) is left alone, with a
+message; \0 works there as well. See also |:ReplaceEscape| and |:ReplaceTest| for
 building/testing the pattern itself.
 
                                                     *replacer-quoted-args*

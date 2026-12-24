@@ -78,7 +78,9 @@ everything when no parser is available for the file's language.
 `:ReplaceEscape {text}` escapes text for use as a Vim regex pattern and
 copies it to the unnamed register. `:ReplaceTest [pattern] [sample]` opens a
 small floating panel with live match highlighting as you type. Regex-mode
-replacement text supports `\0`-`\9` backreferences.
+replacement text supports `\0`-`\9` backreferences. The groups `\1`-`\9` are
+read as a Vim regex; a match that this does not find (a pattern in ripgrep's own
+syntax) is left alone, with a message.
 
 - **Module:** `regex.lua` (`M.escape`, `M.open_test_panel`,
   `M.expand_backrefs`, `M.has_backrefs`)
