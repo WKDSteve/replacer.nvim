@@ -251,5 +251,53 @@ it("vimgrep: an exclude with a wildcard is a glob, as for ripgrep", function()
   eq({ "a.js", "a.min.js" }, found("vimgrep", { "**/dist/**" }))
 end)
 
+---Every file written in `body` takes 10 bytes, then its disk is full.
+---@param body fun()
+local function with_full_disk(body)
+  local open = io.open
+  rawset(io, "open", function(path, mode)
+    local fh, err = open(path, mode)
+    if not fh or not mode or not mode:find("w") then
+      return fh, err
+    end
+    return {
+      write = function(self, content)
+        fh:write(content:sub(1, 10))
+        if #content > 10 then
+          return nil, "No space left on device", 28
+        end
+        return self
+      end,
+      close = function()
+        return fh:close()
+      end,
+    }
+  end)
+  local ok, err = pcall(body)
+  rawset(io, "open", open)
+  assert(ok, err)
+end
+
+it("checkpoint: a snapshot cut off by a full disk is no checkpoint", function()
+  local checkpoint = require("replacer.checkpoint")
+  local path = write_file("j.txt", ("foo %s\n"):format(("x"):rep(100)))
+  local before, id = #checkpoint.list(), nil
+  with_full_disk(function()
+    id = checkpoint.create({ hit(path, 1, 0, "foo") })
+  end)
+  eq(nil, id)
+  eq(before, #checkpoint.list(), "nothing left for :ReplaceUndo")
+end)
+
+it("checkpoint: undo does not count a file it could not write", function()
+  local checkpoint = require("replacer.checkpoint")
+  local path = write_file("k.txt", ("foo %s\n"):format(("x"):rep(100)))
+  local id = assert(checkpoint.create({ hit(path, 1, 0, "foo") }))
+  with_full_disk(function()
+    eq(0, (checkpoint.undo(id)))
+  end)
+  eq(1, (checkpoint.undo(id)), "the snapshot is still there")
+end)
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)
