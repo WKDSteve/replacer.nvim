@@ -276,6 +276,19 @@ local function is_partial_failure(code, stderr)
 end
 
 ---@internal
+--- The exit code of a finished rg. `vim.system` reports a process a signal ended (killed, cancelled) as
+--- `code = 0, signal = N`; its output is cut short, so it counts as failed (128 + N, what a shell says).
+---@param obj vim.SystemCompleted|nil
+---@return integer
+local function exit_code(obj)
+  if not obj then
+    return 1
+  end
+  local signal = obj.signal or 0
+  return obj.code == 0 and signal ~= 0 and 128 + signal or obj.code
+end
+
+---@internal
 --- Normalise rg's exit code: a partial failure (see is_partial_failure) is
 --- reported to the user as a warning and counts as success (0).
 ---@param code integer
@@ -302,7 +315,7 @@ local function collect_ripgrep(old, roots, cfg)
   local args = build_rg_args(old, roots, cfg)
   if vim.system then
     local obj = vim.system(args, spawn_env.apply({ text = true })):wait()
-    local code = tolerate_partial_failure(obj and obj.code or 1, obj and obj.stderr)
+    local code = tolerate_partial_failure(exit_code(obj), obj and obj.stderr)
     if code ~= 0 and code ~= 1 then
       return {}, require("replacer.error").search_error("rg failed", obj and obj.stderr or nil)
     end
@@ -375,7 +388,7 @@ local function collect_ripgrep_async(old, roots, cfg, on_done)
     function(obj)
       -- on_exit runs off the main loop; re-enter it before any vim.* work.
       vim.schedule(function()
-        local code = tolerate_partial_failure(obj and obj.code or 1, obj and obj.stderr)
+        local code = tolerate_partial_failure(exit_code(obj), obj and obj.stderr)
         if code ~= 0 and code ~= 1 then
           local err = (h and h.cancelled)
               and require("replacer.error").search_error("search cancelled")
@@ -740,7 +753,7 @@ function M.collect_streaming(old, roots, cfg, on_batch, on_done)
           feed("\n")
         end -- flush a trailing line with no final newline
 
-        local code = tolerate_partial_failure(obj and obj.code or 1, obj and obj.stderr)
+        local code = tolerate_partial_failure(exit_code(obj), obj and obj.stderr)
         if code ~= 0 and code ~= 1 then
           local err = (h and h.cancelled)
               and require("replacer.error").search_error("search cancelled")
