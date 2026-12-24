@@ -259,6 +259,48 @@ end
 
 local USAGE = "Usage: :ReplaceFNames[!] {old} {new} [scope] [--dry]"
 
+--- The flags of `:Replace` this command acts on. It accepts the others too (one grammar for all commands), but they
+--- change nothing here.
+---@type string[]
+local FLAGS = { "dry", "all", "hidden", "no-hidden" }
+
+--- Flags without effect here that promise something stays as it is (no write at all, or fewer files or matches) or
+--- can be brought back (`--checkpoint`).
+--- Renaming in spite of one of them would touch what its user meant to spare, so the command stops instead.
+---@type string[]
+local SPARING = {
+  "export",
+  "to-quickfix",
+  "to-loclist",
+  "type",
+  "glob",
+  "exclude",
+  "changed",
+  "ignore",
+  "word",
+  "code-only",
+  "safe",
+  "max-filesize",
+  "confirm-per-file",
+  "checkpoint",
+}
+
+---@internal
+--- Sort out the given flags that change nothing here.
+---@param used string[] flag names as given
+---@return string[] sparing, string[] others  each with its dashes
+local function without_effect(used)
+  local sparing, others = {}, {}
+  for _, name in ipairs(used) do
+    if vim.tbl_contains(SPARING, name) then
+      sparing[#sparing + 1] = "--" .. name
+    elseif not vim.tbl_contains(FLAGS, name) then
+      others[#others + 1] = "--" .. name
+    end
+  end
+  return sparing, others
+end
+
 --- Register :ReplaceFNames.
 ---@return nil
 function M.register()
@@ -287,7 +329,7 @@ function M.register()
       overrides = {},
       filters = { file_types = {}, globs = {}, exclude = {} },
     }
-    local positionals, err = command.apply_tokens(tokens, req)
+    local positionals, err, used = command.apply_tokens(tokens, req)
     if not positionals then
       notify.error("ReplaceFNames: " .. err)
       return
@@ -297,6 +339,40 @@ function M.register()
       return
     end
     req.old, req.new = positionals[1], positionals[2]
+
+    local sparing, others = without_effect(used or {})
+    if #sparing > 0 and not req.dry then
+      local limits, why = {}, {}
+      for _, flag in ipairs(sparing) do
+        if flag == "--checkpoint" then
+          why[1] =
+            "--checkpoint makes no snapshot here, so :ReplaceUndo could not bring the names back."
+        else
+          limits[#limits + 1] = flag
+        end
+      end
+      if #limits > 0 then
+        why[#why + 1] = ("%s would limit what :Replace changes, but has no effect on file names."):format(
+          table.concat(limits, ", ")
+        )
+      end
+      notify.error(
+        ("ReplaceFNames: nothing renamed. %s Look at the plan with --dry first, or narrow the [scope]."):format(
+          table.concat(why, " ")
+        )
+      )
+      return
+    end
+    -- before the search and the question, so that it can still be answered with no
+    vim.list_extend(others, sparing)
+    if #others > 0 then
+      notify.warn(
+        ("ReplaceFNames: no effect on file names: %s. It goes on without; it acts on --%s."):format(
+          table.concat(others, ", "),
+          table.concat(FLAGS, ", --")
+        )
+      )
+    end
 
     local cfg = require("replacer.config").resolve(req.overrides)
     req.scope = (positionals[3] and positionals[3] ~= "") and positionals[3]
@@ -377,12 +453,11 @@ function M.register()
   end, {
     nargs = "+",
     bang = true,
-    -- only the flags this command acts on; the others are accepted and change nothing here
     complete = completion.make({
       { name = "old", type = "STRING" },
       { name = "new", type = "STRING" },
       command.scope_arg(),
-    }, completion.flags({ "dry", "all", "hidden", "no-hidden" })),
+    }, completion.flags(FLAGS)),
     desc = USAGE,
   })
 end

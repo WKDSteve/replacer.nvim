@@ -186,6 +186,19 @@ another match is skipped in favour of its already-renamed ancestor. It does
 single file whose contents and name change together, use
 `--also-rename-file` on `:Replace` instead.
 
+Of the flags of `:Replace` it acts on `--dry`, `--all`, `--hidden` and
+`--no-hidden`. The others have no effect on file names:
+
+- A flag that would limit what `:Replace` changes stops the command, also with
+  `!`, and nothing is renamed: `--export`, `--to-quickfix`, `--to-loclist`,
+  `--type`, `--glob`, `--exclude`, `--changed`, `--ignore`, `--word`,
+  `--code-only`, `--safe`, `--max-filesize`, `--confirm-per-file`. With `--dry`
+  the plan is shown, without that limit.
+- `--checkpoint` stops it the same way: no snapshot is made here, so
+  `:ReplaceUndo` could not bring the names back.
+- Any other one (`--regex`, `--case-preserve`, …) is named in one message, and
+  the rename goes on without it.
+
 ## Checkpoints
 
 | Command | |

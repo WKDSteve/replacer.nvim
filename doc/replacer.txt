@@ -281,7 +281,16 @@ Keys other than <CR> are configurable via `keymaps` in setup(), see
     afterward, the same idempotent shape as |:Surround|'s --nested
     handling. --dry opens a read-only preview split instead of renaming.
     The bang form applies non-interactively; otherwise a single confirm
-    asks for the whole batch. Does NOT follow the rename through source
+    asks for the whole batch. Of the flags of |:Replace| only --dry, --all,
+    --hidden and --no-hidden act here. One that would limit what |:Replace|
+    changes (--export, --to-quickfix, --to-loclist, --type, --glob,
+    --exclude, --changed, --ignore, --word, --code-only, --safe,
+    --max-filesize, --confirm-per-file) stops the command, also with !, and
+    nothing is renamed; with --dry the plan is shown without that limit.
+    --checkpoint stops it the same way: no snapshot is made here, so
+    |:ReplaceUndo| could not bring the names back. Any other one is named in
+    one message and the command goes on without it.
+    Does NOT follow the rename through source
     references (imports/requires) across the project. See
     lua/replacer/fnames.lua and |replacer-rename-assist| for the narrower,
     single-file case.

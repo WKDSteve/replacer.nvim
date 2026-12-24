@@ -287,8 +287,10 @@ local USAGE = "Usage: :[range]Replace[!] {old} {new} [scope] [--flags]   (:h rep
 ---@param req RP_Request
 ---@return string[]|nil positionals   # nil on error
 ---@return string|nil err
+---@return string[]|nil used          # names of the flags given, in order, each once; nil on error
 local function apply_tokens(tokens, req)
   local positionals = {} ---@type string[]
+  local used = {} ---@type string[]
   local flags_done = false
 
   local k = 1
@@ -302,6 +304,9 @@ local function apply_tokens(tokens, req)
       local eq = body:find("=", 1, true)
       local key = eq and body:sub(1, eq - 1) or body
       local inline_val = eq and body:sub(eq + 1) or nil
+      if not vim.tbl_contains(used, key) then
+        used[#used + 1] = key
+      end
 
       if key == "changed" then
         -- Deliberately NOT a generic VALUE_FLAGS entry: bare --changed means
@@ -362,7 +367,7 @@ local function apply_tokens(tokens, req)
     k = k + 1
   end
 
-  return positionals
+  return positionals, nil, used
 end
 
 --------------------------------------------------------------------------------

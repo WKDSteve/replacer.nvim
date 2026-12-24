@@ -1466,6 +1466,128 @@ do
 end
 
 --------------------------------------------------------------------------------
+-- 2p1) :ReplaceFNames and the flags of :Replace that have no effect on file names
+--------------------------------------------------------------------------------
+do
+  local flag_root = tmp .. "/fn_flags"
+  vim.fn.mkdir(flag_root, "p")
+  fnames.register()
+  local scope = vim.fs.normalize(flag_root)
+
+  -- Runs `:ReplaceFNames[!] foo bar <scope> <flags>` on a fresh foo.txt. A question is counted and answered with no.
+  ---@param bang string
+  ---@param flags string
+  ---@return string[] messages, boolean renamed, integer questions
+  local function run(bang, flags)
+    vim.fn.writefile({ "x" }, flag_root .. "/foo.txt")
+    vim.fn.delete(flag_root .. "/bar.txt")
+    local seen, notify_was = {}, vim.notify
+    local confirm = require("ui.kit.confirm")
+    local questions, open_was = 0, confirm.open
+    vim.notify = function(msg)
+      msg = tostring(msg)
+      if msg:find("no effect", 1, true) or msg:find("nothing renamed", 1, true) then
+        seen[#seen + 1] = msg
+      end
+    end
+    confirm.open = function(o)
+      questions = questions + 1
+      o.on_answer(false)
+    end
+    local ok_run, err =
+      pcall(vim.cmd, ('ReplaceFNames%s foo bar "%s" %s'):format(bang, scope, flags))
+    vim.wait(20) -- a scheduled message, if any
+    vim.notify, confirm.open = notify_was, open_was
+    check(("fnames flags: ReplaceFNames%s %s raises nothing"):format(bang, flags), ok_run, err)
+    return seen, vim.fn.filereadable(flag_root .. "/bar.txt") == 1, questions
+  end
+
+  -- a promise that something is spared: stop, also with the bang
+  for _, flag in ipairs({
+    "--export=plan.patch",
+    "--to-quickfix",
+    "--to-loclist",
+    "--type=lua",
+    "--glob=*.lua",
+    "--exclude=foo.txt",
+    "--exclude foo.txt",
+    "--changed",
+    "--changed=staged",
+    "--ignore",
+    "--word",
+    "--code-only",
+    "--safe",
+    "--max-filesize=1",
+    "--confirm-per-file",
+  }) do
+    local name = flag:match("^%-%-[%a-]+")
+    for _, bang in ipairs({ "", "!" }) do
+      local seen, renamed, questions = run(bang, flag)
+      check(
+        ("fnames flags: ReplaceFNames%s %s renames nothing and asks nothing"):format(bang, flag),
+        not renamed and questions == 0
+      )
+      check(
+        ("fnames flags: ReplaceFNames%s %s says why and names --dry"):format(bang, flag),
+        #seen == 1
+          and seen[1]:find("nothing renamed. " .. name .. " would limit", 1, true) ~= nil
+          and seen[1]:find("--dry", 1, true) ~= nil,
+        vim.inspect(seen)
+      )
+    end
+  end
+  -- no snapshot is made here: who asks for one does not get a rename without it
+  for _, bang in ipairs({ "", "!" }) do
+    local seen, renamed, questions = run(bang, "--checkpoint")
+    check(
+      ("fnames flags: ReplaceFNames%s --checkpoint renames nothing and asks nothing"):format(bang),
+      not renamed and questions == 0
+    )
+    check(
+      ("fnames flags: ReplaceFNames%s --checkpoint says that no snapshot is made"):format(bang),
+      #seen == 1
+        and seen[1]:find("nothing renamed. --checkpoint makes no snapshot here", 1, true) ~= nil
+        and seen[1]:find("--dry", 1, true) ~= nil
+        and seen[1]:find("would limit", 1, true) == nil,
+      vim.inspect(seen)
+    )
+  end
+  local both = run("!", "--checkpoint --exclude=a")
+  check(
+    "fnames flags: --checkpoint and --exclude give both reasons in one message",
+    #both == 1
+      and both[1]:find("no snapshot here", 1, true) ~= nil
+      and both[1]:find("--exclude would limit", 1, true) ~= nil,
+    vim.inspect(both)
+  )
+  check("fnames flags: --export wrote no plan", vim.fn.filereadable("plan.patch") == 0)
+
+  -- any other flag without effect: one message, and the rename goes on
+  local seen, renamed = run("!", "--regex --case-preserve --regex --hidden")
+  check(
+    "fnames flags: one message names the flags without effect, each once",
+    #seen == 1 and seen[1]:find("names: --regex, --case-preserve. It goes on", 1, true) ~= nil,
+    vim.inspect(seen)
+  )
+  check("fnames flags: the rename still happens", renamed)
+
+  seen, renamed = run("!", "--all --no-hidden")
+  check("fnames flags: no message when every flag acts", #seen == 0 and renamed, vim.inspect(seen))
+
+  -- with --dry nothing is renamed anyway: the plan comes, and the message says that the limit is not in it
+  seen, renamed = run("!", "--dry --exclude=foo.txt")
+  check(
+    "fnames flags: --dry shows the plan and names the flag",
+    not renamed
+      and #seen == 1
+      and seen[1]:find("--exclude", 1, true) ~= nil
+      and vim.api.nvim_buf_get_name(0):find("replacer-fnames-plan", 1, true) ~= nil,
+    vim.inspect(seen)
+  )
+  vim.cmd("bwipeout!")
+end
+
+--------------------------------------------------------------------------------
 -- 2p2) fnames: a case-only rename is not "destination already exists" (BUG, fixed)
 --------------------------------------------------------------------------------
 do
