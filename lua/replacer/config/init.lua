@@ -104,7 +104,10 @@ local function normalize(opts, issues)
 
   for _, key in ipairs(WHOLE_NUMBERS) do
     local v = opts[key]
-    if type(v) == "number" and v ~= math.floor(v) then
+    if v == math.huge then
+      -- "no limit": the schema takes finite numbers only
+      opts[key] = 2 ^ 53
+    elseif type(v) == "number" and v ~= math.floor(v) then
       issues[#issues + 1] = ("option '%s' must be a whole number, got %s -- using the default"):format(
         key,
         tostring(v)
