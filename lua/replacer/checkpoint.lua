@@ -147,7 +147,12 @@ end
 --- timestamp prefix).
 ---@return string[]
 function M.list()
-  local ok, entries = pcall(vim.fn.readdir, checkpoints_dir())
+  local dir = checkpoints_dir()
+  -- readdir() writes E484 to :messages for a folder that is not there (no checkpoint yet); pcall does not catch that
+  if vim.fn.isdirectory(dir) == 0 then
+    return {}
+  end
+  local ok, entries = pcall(vim.fn.readdir, dir)
   if not ok or type(entries) ~= "table" then
     return {}
   end
