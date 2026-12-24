@@ -120,8 +120,17 @@ return {
     },
     { wait = [[_G.noted("2 spot(s) in 1 file(s)")]], note = "and the run says so" },
     {
-      expect = [[_G.asked == 1 and #_G.notes == 1]],
-      note = "no server was asked, and nothing else was said",
+      expect = "_G.asked == 1",
+      note = "no server was asked",
+    },
+    {
+      -- not the number of messages: a slow search also reports its progress
+      lua = [[for _, said in ipairs(_G.notes) do
+        for _, word in ipairs({ "lsp", "server", "rename", "fall", "instead" }) do
+          assert(not said:lower():find(word, 1, true), "the run speaks of the fallback: " .. said)
+        end
+      end]],
+      note = "and no message speaks of a server or of a fallback",
     },
   },
 }
