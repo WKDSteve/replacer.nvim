@@ -82,6 +82,7 @@ is the reference, one file per question.
 - [Health check](docs/health.md) — what `:checkhealth replacer` checks, and which of its warnings are supposed to be warnings.
 - [Troubleshooting](docs/troubleshooting.md) — symptom-first, plus what `:ReplaceDebug` can tell you.
 - [Contributing](docs/CONTRIBUTING.md) — repository layout, the checks CI runs, and where documentation belongs.
+- [Glossary](docs/GLOSSARY.md) — the terms of this plugin and the concepts, tools and formats behind it.
 - [Feedback](https://github.com/WKDSteve/replacer.nvim/issues) — bugs, feature requests and usage questions; broader discussion in [Discussions](https://github.com/WKDSteve/replacer.nvim/discussions).
 
 `:help replacer` is the same reference inside the editor.
