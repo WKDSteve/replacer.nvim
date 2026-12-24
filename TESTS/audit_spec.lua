@@ -341,6 +341,19 @@ it("checkpoint: a snapshot cut off by a full disk is no checkpoint", function()
   eq(before, #checkpoint.list(), "nothing left for :ReplaceUndo")
 end)
 
+it("checkpoint: one without a manifest does not hide the one before", function()
+  local checkpoint = require("replacer.checkpoint")
+  local path = write_file("v.txt", "foo\n")
+  local before = #checkpoint.list()
+  local id
+  with_full_disk(function() -- the snapshot fits, the manifest does not
+    id = checkpoint.create({ hit(path, 1, 0, "foo") })
+  end)
+  eq(nil, id)
+  eq(nil, checkpoint.create({ hit(tmp .. "/gone.txt", 1, 0, "foo") }), "no file to save")
+  eq(before, #checkpoint.list())
+end)
+
 it("checkpoint: undo does not count a file it could not write", function()
   local checkpoint = require("replacer.checkpoint")
   local path = write_file("k.txt", ("foo %s\n"):format(("x"):rep(100)))

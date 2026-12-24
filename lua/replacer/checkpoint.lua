@@ -122,13 +122,17 @@ function M.create(items)
       manifest[#manifest + 1] = { path = path, snapshot = snap_name }
     end
   end
+  -- without a manifest the folder is nothing :ReplaceUndo could restore, but as the most
+  -- recent one it would hide the good checkpoint before it
   if #manifest == 0 then
+    vim.fn.delete(dir, "rf")
     return nil
   end
 
   local ok_manifest =
     require("lib.nvim.fs.write.to_file")(dir .. "/manifest.json", vim.json.encode(manifest))
   if not ok_manifest then
+    vim.fn.delete(dir, "rf")
     return nil
   end
 
