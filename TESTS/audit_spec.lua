@@ -182,6 +182,16 @@ it("backreferences: a match that starts at \\zs has its groups", function()
   eq({ "foo<bar>" }, planned)
 end)
 
+it("backreferences: the replacement to the right does not hide a match", function()
+  local path = write_file("w.txt", "ab12\n")
+  local pattern = [[\([a-z][0-9]*\)]]
+  local matches = { hit(path, 1, 0, "a", "ab12"), hit(path, 1, 1, "b12", "ab12") }
+  local _, spots =
+    apply.apply_matches(matches, pattern, [[9\1]], true, cfg_with({ literal = false }))
+  eq(2, spots)
+  eq("9a9b12\n", read_file(path))
+end)
+
 it("search: ^ matches at the start of the line only", function()
   local scan = require("replacer.rg.scan")
   eq(1, #scan.find_all_occurrences("    indented", "^ ", false))

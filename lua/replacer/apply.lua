@@ -299,6 +299,9 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
 
   local skipped, file_spots = 0, 0
   local no_groups = false
+  -- The line of a row before its first replacement: the groups of a match are looked up
+  -- there, because the ones to its right have changed the text after it by then.
+  local found_row, found_line
   for i = 1, #list do
     local it = list[i]
     local row = it.lnum - 1
@@ -306,12 +309,15 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
       return vim.api.nvim_buf_get_lines(bufnr, row, row + 1, false)[1]
     end)
     line = (ok_line and line) or ""
+    if row ~= found_row then
+      found_row, found_line = row, line
+    end
     local old_text = it.old or ""
     local s, e = it.col0, it.col0 + #old_text
     local seg = line:sub(s + 1, e)
 
     if seg == old_text then
-      local repl = effective_new_text(old_text, new_text, cfg, old, line, s)
+      local repl = effective_new_text(old_text, new_text, cfg, old, found_line, s)
       local ok_set = repl ~= nil
         and pcall(vim.api.nvim_buf_set_text, bufnr, row, s, row, e, vim.split(repl, "\r?\n"))
       no_groups = no_groups or repl == nil
