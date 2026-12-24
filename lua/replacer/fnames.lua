@@ -180,12 +180,14 @@ function M.apply(matches)
     --
     -- A case-only rename ("Config.lua" -> "config.lua") is not a collision:
     -- on a case-insensitive, case-preserving filesystem (NTFS, default
-    -- APFS) new_path resolves to old_path itself, so fs_stat(new_path)
+    -- APFS) new_path resolves to old_path itself, so fs_lstat(new_path)
     -- finds a file that "already exists" -- because it IS old_path. dev+ino
     -- identity tells the two apart from a genuine, different destination.
-    local new_stat = uv.fs_stat(m.new_path)
+    --
+    -- lstat, not stat: a link whose target is missing is there all the same.
+    local new_stat = uv.fs_lstat(m.new_path)
     if new_stat then
-      local old_stat = uv.fs_stat(m.old_path)
+      local old_stat = uv.fs_lstat(m.old_path)
       local same_file = old_stat and old_stat.dev == new_stat.dev and old_stat.ino == new_stat.ino
       if not same_file then
         errors[#errors + 1] =
