@@ -153,8 +153,25 @@ end
 -- Apply
 --------------------------------------------------------------------------------
 
---- Perform the renames. A renamed file's own loaded buffer follows via
---- nvim_buf_set_name; for a renamed directory, every loaded buffer whose
+---@internal
+--- Give a buffer the new name of its file. Vim takes a renamed buffer for one that
+--- was never read from that file and refuses `:w` (E13), so it is read again under
+--- its new name -- unless it holds unsaved edits, which stay as they are.
+---@param bufnr integer
+---@param path string
+local function follow_rename(bufnr, path)
+  if not pcall(vim.api.nvim_buf_set_name, bufnr, path) then
+    return
+  end
+  local bo = vim.bo[bufnr]
+  if vim.api.nvim_buf_is_loaded(bufnr) and not bo.modified and bo.buftype == "" then
+    pcall(vim.api.nvim_buf_call, bufnr, function()
+      vim.cmd("silent! keepalt edit")
+    end)
+  end
+end
+
+--- Perform the renames. A renamed file's own loaded buffer follows; for a renamed directory, every loaded buffer whose
 --- path was under the old directory is rewritten to the new prefix.
 ---@param matches RP_FNameMatch[]
 ---@return integer renamed, string[] errors
@@ -204,15 +221,15 @@ function M.apply(matches)
         for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
           local name = vim.api.nvim_buf_get_name(bufnr)
           if name == m.old_path then
-            pcall(vim.api.nvim_buf_set_name, bufnr, m.new_path)
+            follow_rename(bufnr, m.new_path)
           elseif name:sub(1, #old_prefix) == old_prefix then
-            pcall(vim.api.nvim_buf_set_name, bufnr, new_prefix .. name:sub(#old_prefix + 1))
+            follow_rename(bufnr, new_prefix .. name:sub(#old_prefix + 1))
           end
         end
       else
         local bufnr = bufnr_exact(m.old_path)
         if bufnr ~= -1 then
-          pcall(vim.api.nvim_buf_set_name, bufnr, m.new_path)
+          follow_rename(bufnr, m.new_path)
         end
       end
     else
