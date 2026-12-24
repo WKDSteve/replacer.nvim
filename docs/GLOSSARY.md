@@ -57,20 +57,15 @@ more. How to use the commands is in [commands.md](commands.md).
 | --- | --- | --- |
 | **ripgrep** (`rg`) | Recursive line search. The preferred search backend; its `--json` output gives exact match positions. | [ripgrep](https://github.com/BurntSushi/ripgrep) |
 | **vimgrep** | Neovim's built-in search, the fallback backend. It does not know `.gitignore` the way ripgrep does. | [`:help :vimgrep`](https://neovim.io/doc/user/quickfix/#%3Avimgrep) |
-| **lazy.nvim** | Plugin manager; the install instructions are written as its spec. | [lazy.nvim](https://github.com/folke/lazy.nvim) |
 | **lib.nvim** | Shared base of the plugins of this family: command layer, notifications, file writes, progress. | [lib.nvim](https://github.com/WKDSteve/lib.nvim) |
 | **ui.nvim** | Confirm, select and input floats (`ui.kit`) used for every question. | [ui.nvim](https://github.com/WKDSteve/ui.nvim) |
 | **testing.nvim** | Test runner of this family; runs the specs headless. | [testing.nvim](https://github.com/WKDSteve/testing.nvim) |
 | **Headless** | Neovim without a user interface (`--headless`), as the tests run it. | [`:help --headless`](https://neovim.io/doc/user/starting/#--headless) |
-| **LuaCATS / EmmyLua annotations** | Type comments in Lua. The types `RP_Config`, `RP_Request` and `RP_Match` are declared this way. | [LuaLS annotations](https://luals.github.io/wiki/annotations/) |
-| **luacheck, StyLua** | Linter and formatter run by CI. | [luacheck](https://github.com/lunarmodules/luacheck), [StyLua](https://github.com/JohnnyMorganz/StyLua) |
 
 ## Formats and standards
 
 | Term | Meaning here | More |
 | --- | --- | --- |
-| **Unified diff / patch** | The text format of the dry run and of `--export=`; git can apply it. | [git apply](https://git-scm.com/docs/git-apply) |
-| **JSON** | Format of `--export=*.json`, of batch files starting with `[`, and of stored history and presets. | [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259) |
 | **BOM** (byte order mark) | Bytes at the start of some UTF-8 files; stripped for matching so it does not end up in a diff. | [Unicode FAQ](https://www.unicode.org/faq/utf_bom.html) |
 | **CRLF / LF** | Windows and Unix line endings; detected so that a replace keeps them. | [MDN](https://developer.mozilla.org/en-US/docs/Glossary/CRLF) |
 | **Regex, backreference** | A search pattern; with `--regex`, `\0` to `\9` in the replacement refer to the match and its groups, read as a Vim regex. | [`:help pattern`](https://neovim.io/doc/user/pattern/) |
