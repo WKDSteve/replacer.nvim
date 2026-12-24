@@ -112,6 +112,36 @@ do
   check("ALL: the file was written", read_file(f):find("ENDNEW", 1, true) ~= nil)
 end
 
+-- ALL apply with --lsp: the server renames one file whole and one of the two matches of another
+do
+  setup()
+  local lsp = require("replacer.lsp_rename")
+  local real = lsp.try_rename_batch
+  lsp.try_rename_batch = function(items)
+    local renamed, fallback = {}, {}
+    for _, it in ipairs(items) do
+      local text = it.path:find("lsp_only", 1, true) ~= nil or it.lnum == 1
+      table.insert(text and renamed or fallback, it)
+    end
+    return renamed, fallback
+  end
+  vim.fn.mkdir(tmp .. "/lsp", "p")
+  write_file(tmp .. "/lsp/lsp_only.txt", "lspword\n")
+  write_file(tmp .. "/lsp/mixed.txt", "lspword\nlspword\n")
+  local req = request("lspword", "newword", tmp .. "/lsp", true)
+  req.overrides = { lsp = true }
+  local ev = collect_events(function()
+    replacer.run(req)
+  end)
+  lsp.try_rename_batch = real
+  local e = ev[1] or {}
+  check(
+    "--lsp: a file only the server changed counts, one changed both ways counts once",
+    e.applied == true and e.files == 2 and e.spots == 3,
+    vim.inspect(e)
+  )
+end
+
 -- dry-run
 do
   setup()
