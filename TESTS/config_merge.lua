@@ -433,6 +433,28 @@ do
   config.setup({})
 end
 
+do
+  -- a list (a fzf-lua profile) adds to the picker defaults instead of replacing them
+  config.setup({ fzf = { "max-perf" }, telescope = { "x" } })
+  local c = config.get()
+  check("fzf list: the entry is kept", c.fzf[1] == "max-perf", vim.inspect(c.fzf))
+  check(
+    "fzf list: the default window size is kept",
+    vim.deep_equal(c.fzf.winopts, DEFAULTS.fzf.winopts),
+    vim.inspect(c.fzf)
+  )
+  check(
+    "telescope list: the default layout is kept",
+    vim.deep_equal(c.telescope.layout_config, DEFAULTS.telescope.layout_config),
+    vim.inspect(c.telescope)
+  )
+  -- a run merges over what setup() made of it, not over the shipped defaults
+  config.setup({ fzf = { winopts = { width = 0.5 } } })
+  local run = config.resolve({ fzf = { "max-perf" } })
+  check("fzf list: resolve() keeps the size from setup()", run.fzf.winopts.width == 0.5)
+  config.setup({})
+end
+
 print(string.format("\n=== %d passed, %d failed ===", pass, fail))
 if fail > 0 then
   vim.cmd("cquit 1")
