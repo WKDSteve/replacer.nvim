@@ -67,12 +67,16 @@ end
 ---@param old_pattern string|nil    # the searched pattern; needed for \0-\9 in regex mode
 ---@param line string|nil           # the match's own source line; needed for \0-\9
 ---@param col0 integer|nil          # where the match starts in `line`
----@return string
+---@return string|nil               # nil: the groups of a backreference are not known, leave the match alone
 local function effective_new_text(old_text, new_text, cfg, old_pattern, line, col0)
   if cfg and cfg.literal == false and old_pattern and line then
     local regex = require("replacer.regex")
     if regex.has_backrefs(new_text) then
-      new_text = regex.expand_backrefs(new_text, line, old_pattern, col0)
+      local expanded = regex.expand_backrefs(new_text, line, old_pattern, col0, old_text)
+      if not expanded then
+        return nil
+      end
+      new_text = expanded
     end
   end
   if cfg and cfg.case_preserve then
@@ -136,8 +140,12 @@ function M.compute_file_edits(lines, matches, new_text, cfg, old_pattern)
         local seg = line:sub(s + 1, e)
         if seg == old_text then
           local repl = effective_new_text(old_text, new_text, cfg, old_pattern, it.line, s)
-          line = line:sub(1, s) .. repl .. line:sub(e + 1)
-          spots = spots + 1
+          if repl then
+            line = line:sub(1, s) .. repl .. line:sub(e + 1)
+            spots = spots + 1
+          else
+            skipped = skipped + 1
+          end
         else
           skipped = skipped + 1
         end
@@ -290,6 +298,7 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
   end)
 
   local skipped, file_spots = 0, 0
+  local no_groups = false
   for i = 1, #list do
     local it = list[i]
     local row = it.lnum - 1
@@ -303,7 +312,9 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
 
     if seg == old_text then
       local repl = effective_new_text(old_text, new_text, cfg, old, line, s)
-      local ok_set = pcall(vim.api.nvim_buf_set_text, bufnr, row, s, row, e, { repl })
+      local ok_set = repl ~= nil
+        and pcall(vim.api.nvim_buf_set_text, bufnr, row, s, row, e, { repl })
+      no_groups = no_groups or repl == nil
       if ok_set then
         file_spots = file_spots + 1
       else
@@ -314,7 +325,15 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
     end
   end
 
-  if skipped > 0 and skipped >= #list * 0.5 then
+  if no_groups then
+    notify.warn(
+      string.format(
+        "%s: left as it is — the groups of a backreference (\\1-\\9) are read as a Vim regex, "
+          .. "and that does not find the match",
+        vim.fn.fnamemodify(path, ":.")
+      )
+    )
+  elseif skipped > 0 and skipped >= #list * 0.5 then
     notify.warn(
       string.format(
         "%s: %d/%d spot(s) skipped — buffer may have changed; re-run :Replace",

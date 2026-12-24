@@ -33,25 +33,68 @@ function M.has_backrefs(text)
   return text ~= nil and text:find("\\%d") ~= nil
 end
 
+---@internal
+--- The groups of the match `matched` at byte `col0`, or nil when `pattern` does not
+--- find it there. Searched from the line start on, as the collectors do: with `\zs`
+--- or a look-behind the pattern starts before the match.
+---@param line string
+---@param pattern string
+---@param col0 integer
+---@param matched string
+---@return string[]|nil
+local function groups_of_match(line, pattern, col0, matched)
+  local ok, groups = pcall(function()
+    local pos = 0
+    while pos <= col0 do
+      local _, s, e = unpack(vim.fn.matchstrpos(line, pattern, pos, 1))
+      if s == -1 or s > col0 then
+        return nil
+      end
+      if s == col0 then
+        return vim.fn.matchlist(line, pattern, pos, 1)
+      end
+      pos = math.max(e, pos + 1)
+    end
+  end)
+  return ok and groups and groups[1] == matched and groups or nil
+end
+
 --- Expand `\0`-`\9` backreferences in `new_text` using the capture groups
 --- Vim regex `pattern` produces against `line`. `\0` is the whole match;
 --- `\1`-`\9` are `\(...\)` submatch groups. A reference beyond what the
 --- pattern actually captured expands to "". Backend-agnostic: every match
 --- (ripgrep or vimgrep) already carries its own full source line, so this
 --- needs no cooperation from the collector.
+---
+--- With `matched` (the text that was found at `col0`), `\0` is that text and the
+--- groups count only if `pattern` finds the very same text there: ripgrep has its
+--- own regex syntax, and what matchlist() makes of `(\w+)` is no answer. nil then:
+--- the caller must leave the match alone, "" for every group would delete it.
 ---@param new_text string
 ---@param line string
 ---@param pattern string
 ---@param col0 integer|nil  # where the match starts in `line`; without it the first match counts
----@return string
-function M.expand_backrefs(new_text, line, pattern, col0)
+---@param matched string|nil  # the text found there
+---@return string|nil  # nil only with `matched`: the groups are not known
+function M.expand_backrefs(new_text, line, pattern, col0, matched)
   if not M.has_backrefs(new_text) then
     return new_text
   end
 
-  local ok, groups = pcall(vim.fn.matchlist, line, pattern, col0 or 0)
-  if not ok or type(groups) ~= "table" then
-    return new_text
+  local groups ---@type string[]|nil
+  if matched == nil then
+    local ok, found = pcall(vim.fn.matchlist, line, pattern, col0 or 0)
+    if not ok or type(found) ~= "table" then
+      return new_text
+    end
+    groups = found
+  elseif not new_text:find("\\[1-9]") then
+    groups = { matched }
+  else
+    groups = groups_of_match(line, pattern, col0 or 0, matched)
+    if not groups then
+      return nil
+    end
   end
 
   return (new_text:gsub("\\(%d)", function(d)
