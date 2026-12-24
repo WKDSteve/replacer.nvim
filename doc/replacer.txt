@@ -45,6 +45,8 @@ Replacer provides project-wide search-and-replace with:
 • ONE of the following pickers:
   - telescope.nvim (+ plenary.nvim): https://github.com/nvim-telescope/telescope.nvim
   - fzf-lua: https://github.com/ibhagwan/fzf-lua
+    With fzf-tmux and an fzf older than 0.45 no picker opens, and no message
+    says so: use a newer fzf, or fzf-lua without fzf-tmux.
 • lib.nvim (https://github.com/WKDSteve/lib.nvim) — REQUIRED: the
   :Replace/:Surround command layer (lib.nvim.bindings.usercmd.composer), notifications,
   the confirm dialog, and file export all depend on it directly. The
