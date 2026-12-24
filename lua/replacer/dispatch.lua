@@ -116,7 +116,7 @@ local function make_applier(request, cfg, single_file, tally, finish)
     -- (identifier-shaped) matches; only whatever falls back goes through
     -- the normal plain-text apply below. Guarded so any failure here just
     -- means nothing was LSP-renamed, never a lost edit.
-    local lsp_count = 0
+    local lsp_count, lsp_files = 0, 0
     local to_apply = chosen
     if cfg.lsp then
       local ok_lsp, lsp_renamed, fallback =
@@ -124,11 +124,23 @@ local function make_applier(request, cfg, single_file, tally, finish)
       if ok_lsp and lsp_renamed and fallback then
         lsp_count = #lsp_renamed
         to_apply = fallback
+        -- the plain-text apply counts the files of the fallback; add those only the server changed
+        local counted = {}
+        for _, it in ipairs(fallback) do
+          counted[it.path] = true
+        end
+        for _, it in ipairs(lsp_renamed) do
+          if not counted[it.path] then
+            counted[it.path] = true
+            lsp_files = lsp_files + 1
+          end
+        end
       end
     end
 
     local final_files, final_spots = 0, 0
-    local function settled(files, spots)
+    local function settled(written, spots)
+      local files = written + lsp_files
       spots = spots + lsp_count
       final_files, final_spots = files, spots
       tally.files, tally.spots = tally.files + files, tally.spots + spots
@@ -138,7 +150,7 @@ local function make_applier(request, cfg, single_file, tally, finish)
       -- --also-rename-file: single-file scope only (never a directory tree:
       -- that is the job of :ReplaceFNames). Guarded so a rename-assist failure never
       -- affects the content apply it followed.
-      if cfg._also_rename_file and single_file and files > 0 and chosen[1] then
+      if cfg._also_rename_file and single_file and written > 0 and chosen[1] then
         pcall(function()
           require("replacer.rename_assist").maybe_rename(
             chosen[1].path,
