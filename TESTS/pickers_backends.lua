@@ -406,13 +406,24 @@ do
       action_counts.moved_prev = action_counts.moved_prev + 1
     end,
   }
-  local fake_selected_entry, fake_current_picker
+  -- Like Telescope: the picker knows its own selection, and one global entry
+  -- is shared by all pickers (left over from the last one until this one has
+  -- selected something).
+  local fake_selected_entry, fake_global_entry
+  local fake_multi = {}
   package.loaded["telescope.actions.state"] = {
     get_selected_entry = function()
-      return fake_selected_entry
+      return fake_selected_entry or fake_global_entry
     end,
     get_current_picker = function()
-      return fake_current_picker
+      return {
+        get_selection = function()
+          return fake_selected_entry
+        end,
+        get_multi_selection = function()
+          return fake_multi
+        end,
+      }
     end,
   }
 
@@ -465,13 +476,16 @@ do
   captured_default_action()
   check("telescope.apply_selected_or_one: nil selection -> no apply_func call", #applied == 0)
 
+  -- a key before the results are listed: the global entry is the last picker's
+  fake_global_entry = { value = { id = 1, path = tmp .. "/other.txt", lnum = 1, col0 = 0 } }
+  captured_default_action()
+  check("telescope <CR>: an entry of the previous picker is not applied", #applied == 0)
+  p1.__maps["<C-r>"]["i"]()
+  check("telescope <C-r>: an entry of the previous picker is not applied", #applied == 0)
+  check("telescope: ... and the picker stays open", action_counts.closed == 0)
+
   -- apply_selected_or_one: single selection (empty multi-selection)
   fake_selected_entry = { value = item1 }
-  fake_current_picker = {
-    get_multi_selection = function()
-      return {}
-    end,
-  }
   captured_default_action()
   check(
     "telescope.apply_selected_or_one: single selection applies exactly that item",
@@ -480,11 +494,7 @@ do
   )
 
   -- apply_selected_or_one: multi-selection applies every selected entry
-  fake_current_picker = {
-    get_multi_selection = function()
-      return { { value = item1 }, { value = item2 } }
-    end,
-  }
+  fake_multi = { { value = item1 }, { value = item2 } }
   captured_default_action()
   check(
     "telescope.apply_selected_or_one: multi-selection applies every selected item",
@@ -811,11 +821,15 @@ do
   }
   local selected
   package.loaded["telescope.actions.state"] = {
-    get_selected_entry = function()
-      return selected
-    end,
     get_current_picker = function()
-      return nil
+      return {
+        get_selection = function()
+          return selected
+        end,
+        get_multi_selection = function()
+          return {}
+        end,
+      }
     end,
   }
   local telescopep = require("replacer.pickers.telescope")
