@@ -190,5 +190,26 @@ it("search: ^ matches at the start of the line only", function()
   eq(2, #scan.find_all_occurrences("foo foo", "foo", false))
 end)
 
+it("run: an empty search text changes nothing", function()
+  local path = write_file("g.txt", "abc\n")
+  local ended
+  require("replacer").run({
+    old = "",
+    new = "X",
+    scope = path,
+    all = true,
+    overrides = {},
+    filters = { file_types = {}, globs = {}, exclude = {} },
+    on_end = function(result)
+      ended = result
+    end,
+  })
+  vim.wait(5000, function()
+    return ended ~= nil
+  end, 5)
+  eq("abc\n", read_file(path))
+  eq("error", ended and ended.reason)
+end)
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)
