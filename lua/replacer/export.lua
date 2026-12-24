@@ -159,8 +159,8 @@ end
 
 ---@internal
 --- `vim.text.diff` only exists from Neovim 0.11; `vim.diff` is the same
---- function under its pre-0.11 name and is still present on 0.9/0.10 (the
---- plugin's declared minimum).
+--- function under its pre-0.11 name and is still present on 0.9/0.10 (older
+--- than the plugin's declared minimum, 0.11).
 ---@param a string
 ---@param b string
 ---@return string|boolean|nil

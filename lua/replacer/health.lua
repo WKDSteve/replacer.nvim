@@ -50,13 +50,13 @@ end
 local function check_neovim(health)
   health.start("Neovim")
 
-  local required = { 0, 9, 0 }
+  local required = { 0, 11, 0 }
   local current = vim.version()
 
   if vim.version.cmp(current, required) >= 0 then
     health.ok(
       string.format(
-        "Version %s.%s.%s (required: 0.9.0+)",
+        "Version %s.%s.%s (required: 0.11.0+)",
         current.major,
         current.minor,
         current.patch
@@ -65,7 +65,7 @@ local function check_neovim(health)
   else
     health.error(
       string.format("Version %s.%s.%s is too old", current.major, current.minor, current.patch),
-      { "Upgrade to Neovim 0.9.0 or newer" }
+      { "Upgrade to Neovim 0.11.0 or newer" }
     )
   end
 end
@@ -382,9 +382,9 @@ end
 --- Character index -> byte index, across the signature change in 0.11.
 ---
 --- Since 0.11 the signature is `(s, encoding, index, strict_indexing)` and the
---- old `(s, index, use_utf16)` form goes through `vim.deprecate`. The README
---- supports Neovim 0.9+, so this probes the new form first and only falls back
---- to the old one (UTF-32 default) where the new one raises.
+--- old `(s, index, use_utf16)` form goes through `vim.deprecate`. This
+--- probes the new form first and only falls back to the old one (UTF-32 default)
+--- where the new one raises.
 ---@param str string
 ---@param char_index integer
 ---@return integer|nil # byte index, or nil when it cannot be determined
@@ -423,7 +423,7 @@ local function check_utf8(health)
   else
     health.error(
       "vim.str_byteindex not available",
-      { "Upgrade to Neovim 0.9.0 or newer for UTF-8 support" }
+      { "Upgrade to Neovim 0.11.0 or newer for UTF-8 support" }
     )
   end
 end
