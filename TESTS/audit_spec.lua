@@ -149,5 +149,38 @@ it("apply: a file without a final newline stays without one", function()
   eq("bar\r\nend\r\n", read_file(crlf))
 end)
 
+it("backreferences: text is never replaced by groups that are not known", function()
+  -- ripgrep's own syntax: Vim's matchlist() does not find this pattern
+  local path = write_file("e.txt", "key=val\n")
+  local pattern, cfg = [[(\w+)=(\w+)]], cfg_with({ literal = false })
+  local matches = { hit(path, 1, 0, "key=val") }
+  local _, spots = apply.apply_matches(matches, pattern, [[\2=\1]], true, cfg)
+  eq(0, spots)
+  eq("key=val\n", read_file(path))
+  eq(true, table.concat(said, "\n"):find("backreference", 1, true) ~= nil, "said why")
+  local planned = apply.compute_file_edits({ "key=val" }, matches, [[\2=\1]], cfg, pattern)
+  eq({ "key=val" }, planned, "plan")
+end)
+
+it("backreferences: \\0 is the match itself, whatever the pattern", function()
+  local path = write_file("f.txt", "Foo\n")
+  -- smart case: ripgrep finds "Foo" for "foo", matchlist() does not
+  apply.apply_matches(
+    { hit(path, 1, 0, "Foo") },
+    "foo",
+    [[<\0>]],
+    true,
+    cfg_with({ literal = false })
+  )
+  eq("<Foo>\n", read_file(path))
+end)
+
+it("backreferences: a match that starts at \\zs has its groups", function()
+  local cfg = cfg_with({ literal = false })
+  local matches = { hit("x", 1, 3, "bar", "foobar") }
+  local planned = apply.compute_file_edits({ "foobar" }, matches, [[<\1>]], cfg, [[foo\zs\(bar\)]])
+  eq({ "foo<bar>" }, planned)
+end)
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)
