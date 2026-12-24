@@ -232,5 +232,24 @@ it("ripgrep: a regex to the end of the line fits CRLF files", function()
   eq("bar\r\nlast bar\r\n", read_file(path))
 end)
 
+it("vimgrep: an exclude with a wildcard is a glob, as for ripgrep", function()
+  write_file("p/a.min.js", "foo\n")
+  write_file("p/a.js", "foo\n")
+  write_file("p/dist/b.js", "foo\n")
+  write_file("p/sub/dist/c.js", "foo\n")
+  ---@param exclude string[]
+  local function found(engine, exclude)
+    local cfg = cfg_with({ search_engine = engine, exclude = exclude })
+    local names = vim.tbl_map(function(m)
+      return vim.fs.normalize(m.path):sub(#tmp + 4)
+    end, require("replacer.rg").collect("foo", { tmp .. "/p" }, cfg))
+    table.sort(names)
+    return names
+  end
+  eq({ "a.js", "dist/b.js", "sub/dist/c.js" }, found("vimgrep", { "*.min.js" }))
+  eq({ "a.js", "a.min.js" }, found("vimgrep", { "dist" }))
+  eq({ "a.js", "a.min.js" }, found("vimgrep", { "**/dist/**" }))
+end)
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)
