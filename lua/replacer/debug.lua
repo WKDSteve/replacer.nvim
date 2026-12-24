@@ -59,7 +59,7 @@ end
 --- Byte index -> character index, across the signature change in 0.11.
 ---
 --- `vim.str_utfindex`'s second argument was the byte index up to 0.10 and is
---- the encoding since 0.11. The README supports Neovim 0.9+, so this probes
+--- the encoding since 0.11. Neovim before 0.11 is unsupported, but this probes
 --- rather than picks -- and the old form is what `:ReplaceDebug`'s line
 --- analysis used, which means it raised on every current build.
 ---@param str string

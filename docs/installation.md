@@ -4,7 +4,7 @@
 
 | | |
 | --- | --- |
-| **Neovim** | 0.9 or newer |
+| **Neovim** | 0.11 or newer |
 | **[`lib.nvim`](https://github.com/WKDSteve/lib.nvim)** | **required** — the `:Replace`/`:Surround` command layer, notifications, confirm dialogs, file writes and the progress indicator all resolve through it at load time |
 | **[`ui.nvim`](https://github.com/WKDSteve/ui.nvim)** | **required** — `ui.kit.confirm`/`ui.kit.select`/`ui.kit.input` back the confirm dialogs, root/rename pickers and prompts; `replacer.init` requires it unconditionally, same tier as `lib.nvim` |
 | **A picker** | **required** — [`fzf-lua`](https://github.com/ibhagwan/fzf-lua), or [`telescope.nvim`](https://github.com/nvim-telescope/telescope.nvim) (+ [`plenary.nvim`](https://github.com/nvim-lua/plenary.nvim)). `engine = "auto"` prefers fzf-lua when both are present |

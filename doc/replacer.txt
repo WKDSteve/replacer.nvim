@@ -38,7 +38,7 @@ Replacer provides project-wide search-and-replace with:
 ==============================================================================
 2. REQUIREMENTS                                       *replacer-requirements*
 
-• Neovim 0.9 or newer
+• Neovim 0.11 or newer
 • ripgrep (rg) in PATH: https://github.com/BurntSushi/ripgrep
   Recommended, not required — without it the native vimgrep backend is
   used automatically (no .gitignore awareness, no rich --type filtering).
