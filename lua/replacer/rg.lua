@@ -281,7 +281,8 @@ end
 
 ---@internal
 --- The exit code of a finished rg. `vim.system` reports a process a signal ended (killed, cancelled) as
---- `code = 0, signal = N`; its output is cut short, so it counts as failed (128 + N, what a shell says).
+--- `code = 0, signal = N`, on Windows as `code = 1, signal = N`, and 1 is rg's "no match"; its output is cut
+--- short, so it counts as failed (128 + N, what a shell says).
 ---@param obj vim.SystemCompleted|nil
 ---@return integer
 local function exit_code(obj)
@@ -289,7 +290,7 @@ local function exit_code(obj)
     return 1
   end
   local signal = obj.signal or 0
-  return obj.code == 0 and signal ~= 0 and 128 + signal or obj.code
+  return signal ~= 0 and 128 + signal or obj.code
 end
 
 ---@internal

@@ -3,10 +3,9 @@
 -- that point, so a replacement would have run over part of the files as if over all.
 -- Run:  nvim -l TESTS/rg_killed_spec.lua
 
-if vim.fn.has("win32") == 1 then
-  print("SKIP  no signals on Windows: a process that is ended has an exit code")
-  return
-end
+-- Windows: nobody ends a process with a signal from outside, but the cancel does (libuv's kill),
+-- and there it is `code = 1, signal = 15`: rg's own "no match".
+local windows = vim.fn.has("win32") == 1
 
 vim.opt.runtimepath:append(vim.fn.getcwd())
 
@@ -56,12 +55,29 @@ local MATCH = vim.json.encode({
     submatches = { { match = { text = "foo" }, start = 0, ["end"] = 3 } },
   },
 })
+local real_system = vim.system
 local function fake_rg(last)
+  if windows then
+    -- no shell script can stand in there: a Neovim that prints the match and waits
+    local script = bin .. "/rg.lua"
+    vim.fn.writefile({
+      ("io.stdout:write(%q, string.char(10))"):format(MATCH),
+      "io.stdout:flush()",
+      "vim.wait(4000)",
+    }, script)
+    vim.system = function(_, opts, on_exit)
+      local argv = { vim.v.progpath, "-n", "-i", "NONE", "--headless", "-u", "NONE", "-l", script }
+      return real_system(argv, opts, on_exit)
+    end
+    return
+  end
   vim.fn.writefile({ "#!/bin/sh", "cat <<'EOF'", MATCH, "EOF", last }, bin .. "/rg")
   vim.uv.fs_chmod(bin .. "/rg", 493)
 end
 local path = vim.env.PATH
-vim.env.PATH = bin .. ":" .. path
+if not windows then
+  vim.env.PATH = bin .. ":" .. path
+end
 
 ---@param start fun(on_done: fun(items: table|nil, err: table|nil))
 local function wait_for(start)
@@ -81,18 +97,20 @@ local function streaming(on_done)
   rg.collect_streaming("foo", { "/x" }, cfg, function() end, on_done)
 end
 
-fake_rg("exit 0")
-local items, err = rg.collect("foo", { "/x" }, cfg)
-check("control: a search that ends has its match", err == nil and #items == 1, vim.inspect(err))
+if not windows then
+  fake_rg("exit 0")
+  local items, err = rg.collect("foo", { "/x" }, cfg)
+  check("control: a search that ends has its match", err == nil and #items == 1, vim.inspect(err))
 
-fake_rg("kill -9 $$")
-items, err = rg.collect("foo", { "/x" }, cfg)
-check("sync: a killed rg is an error", err ~= nil and err.type == "SearchError")
-check("sync: ... and has no matches", #items == 0, #items)
-for name, start in pairs({ async = async, streaming = streaming }) do
-  local got = wait_for(start)
-  check(name .. ": a killed rg is an error", got.err ~= nil and got.err.type == "SearchError")
-  check(name .. ": ... and has no matches", got.items == nil)
+  fake_rg("kill -9 $$")
+  items, err = rg.collect("foo", { "/x" }, cfg)
+  check("sync: a killed rg is an error", err ~= nil and err.type == "SearchError")
+  check("sync: ... and has no matches", #items == 0, #items)
+  for name, start in pairs({ async = async, streaming = streaming }) do
+    local got = wait_for(start)
+    check(name .. ": a killed rg is an error", got.err ~= nil and got.err.type == "SearchError")
+    check(name .. ": ... and has no matches", got.items == nil)
+  end
 end
 
 -- The user's own cancel ends rg with SIGTERM.
@@ -104,7 +122,7 @@ progress_mod.create = function()
     vim.defer_fn(function()
       self.cancelled = true
       fn()
-    end, 200)
+    end, windows and 1000 or 200) -- after the match, a Neovim takes a while to start
   end
   return handle
 end
@@ -118,6 +136,7 @@ for name, start in pairs({ async = async, streaming = streaming }) do
   )
 end
 progress_mod.create = real_create
+vim.system = real_system
 
 vim.env.PATH = path
 vim.fn.delete(bin, "rf")
