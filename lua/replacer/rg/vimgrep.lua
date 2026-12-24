@@ -27,6 +27,24 @@ local function is_binary_file(path)
 end
 
 ---@internal
+--- Whether the exclude glob `glob` names this file: one without a slash is held
+--- against the file name, one with a slash against the end of the path.
+---@param path string
+---@param name string
+---@param glob string
+---@return boolean
+local function excluded_by_glob(path, name, glob)
+  local ok, hit = pcall(function()
+    if not glob:find("/", 1, true) then
+      return vim.fn.match(name, vim.fn.glob2regpat(glob)) >= 0
+    end
+    local tail = glob:gsub("^%*%*/", ""):gsub("^/", "")
+    return vim.fn.match("/" .. path:gsub("\\", "/"), vim.fn.glob2regpat("*/" .. tail)) >= 0
+  end)
+  return ok and hit
+end
+
+---@internal
 --- Decide whether a file path passes the configured filters.
 ---@param path string
 ---@param cfg RP_RG_Config
@@ -81,9 +99,9 @@ local function passes_filters(path, cfg)
     end
   end
 
-  -- excludes (substring match anywhere in the path)
+  -- excludes: a glob on the name or the path, a plain word anywhere in the path
   for _, ex in ipairs(cfg.exclude or {}) do
-    if path:find(ex, 1, true) then
+    if ex:find("[*/?%[]") and excluded_by_glob(path, name, ex) or path:find(ex, 1, true) then
       return false
     end
   end
