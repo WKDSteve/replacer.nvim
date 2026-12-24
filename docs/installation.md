@@ -15,6 +15,9 @@
 | An LSP server | optional — `--lsp`, which upgrades an identifier-shaped match to a real symbol rename |
 | [pickers.nvim](https://github.com/WKDSteve/pickers.nvim) | optional — `<C-f>`, the stacked path and content filter over the result list |
 
+With `fzf-tmux` (fzf-lua's `fzf_bin = "fzf-tmux"`) and an fzf older than 0.45 no picker opens, and no message says
+so. Use a newer fzf, or fzf-lua without `fzf-tmux`.
+
 `lib.nvim` and `ui.nvim` are both hard dependencies, not soft ones. Roughly
 every module in `lua/replacer/` opens with a bare `require("lib.nvim…")` or
 `require("ui.kit…")`; without either, the plugin does not load at all. The
