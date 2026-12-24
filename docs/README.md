@@ -29,6 +29,7 @@ per question, so nothing has to be read end to end.
 | [FEATURES/](FEATURES/README.md) | The catalog: every shipped feature against the module, command and config option that implements it |
 | [api.md](api.md) | `setup`, `run`, `config.get`, `hooks.on` — the surface meant for scripting |
 | [troubleshooting.md](troubleshooting.md) | Symptom-first, plus what `:ReplaceDebug` can tell you |
+| [GLOSSARY.md](GLOSSARY.md) | What the terms used here mean, with references |
 
 ## Working on it
 
