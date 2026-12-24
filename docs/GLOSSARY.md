@@ -44,7 +44,7 @@ more. How to use the commands is in [commands.md](commands.md).
 | **ripgrep** (`rg`) | Recursive line search. The preferred search backend; its `--json` output gives exact match positions. | [ripgrep](https://github.com/BurntSushi/ripgrep) |
 | **vimgrep** | The fallback search backend: a scanner written in Lua inside this plugin, not Neovim's `:vimgrep` command. It does not read `.gitignore`. | [SEARCH.md](FEATURES/SEARCH.md#native-vimgrep-backend-with-automatic-fallback) |
 | **lib.nvim** | Shared base of the plugins of this family: command layer, notifications, file writes, progress. | [lib.nvim](https://github.com/WKDSteve/lib.nvim) |
-| **ui.nvim** | Confirm, select and input floats (`ui.kit`) used for every question. | [ui.nvim](https://github.com/WKDSteve/ui.nvim) |
+| **ui.nvim** | Its `ui.kit` draws the confirmations, the history and root pickers, the surround prompt and the `:ReplaceTest` window. | [ui.nvim](https://github.com/WKDSteve/ui.nvim) |
 | **testing.nvim** | Test runner of this family; runs the specs headless. | [testing.nvim](https://github.com/WKDSteve/testing.nvim) |
 
 ## Formats and standards
