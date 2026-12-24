@@ -171,6 +171,14 @@ function M.run(request, new_text, scope, all)
   local cfg = effective_cfg(request)
   local finish = make_finish(request)
 
+  -- ripgrep finds an empty text between any two characters: with --all the
+  -- replacement would go there, in every file of the scope.
+  if (request.old or "") == "" then
+    notify.error("nothing to search for: the search text is empty")
+    finish("error")
+    return
+  end
+
   -- A callback of the run that raises after `run()` has returned (search end,
   -- --changed lookup) would leave the run without an end: report it and end the
   -- run as "error", so a waiting caller (:ReplaceBatch) goes on.
