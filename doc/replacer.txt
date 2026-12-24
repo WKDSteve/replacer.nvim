@@ -937,6 +937,8 @@ config.quiet = true (warnings/errors always show): >lua
     no_matches            "no matches found"                         -
     surround_prompt       "Surround with: "                          -
     surround_cancelled    "Surround: cancelled (no delimiter)"       -
+    surround_file_gone    the buffer was closed or renamed meanwhile delimiter
+    surround_range_changed  the lines were changed meanwhile         delimiter
 
 See lua/replacer/messages.lua.
 

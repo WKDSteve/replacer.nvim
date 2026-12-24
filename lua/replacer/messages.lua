@@ -21,6 +21,8 @@ M.DEFAULTS = {
   no_matches = "no matches found",
   surround_prompt = "Surround with: ",
   surround_cancelled = "Surround: cancelled (no delimiter)",
+  surround_file_gone = "Surround: the buffer it was asked for was closed or renamed, nothing replaced (delimiter: %s)",
+  surround_range_changed = "Surround: the buffer was changed since the lines were selected, nothing replaced (delimiter: %s)",
 }
 
 --- Resolve message `key`, formatted with `...`, honoring cfg.messages[key]
