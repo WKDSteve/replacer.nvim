@@ -20,6 +20,8 @@ local notify = require("replacer.util.notify")
 
 local bufnr_exact = require("replacer.util.buffer").exact
 
+local IS_WIN = vim.fn.has("win32") == 1
+
 local M = {}
 
 --------------------------------------------------------------------------------
@@ -156,6 +158,15 @@ end
 --------------------------------------------------------------------------------
 
 ---@internal
+--- A path to compare with another one: on Windows a buffer is named with "\", a
+--- collected path mixes both separators.
+---@param path string
+---@return string
+local function comparable(path)
+  return IS_WIN and (path:gsub("\\", "/")) or path
+end
+
+---@internal
 --- Give a buffer the new name of its file. Vim takes a renamed buffer for one that
 --- was never read from that file and refuses `:w` (E13), so it is read again under
 --- its new name -- unless it holds unsaved edits, which stay as they are.
@@ -173,8 +184,9 @@ local function follow_rename(bufnr, path)
   end
 end
 
---- Perform the renames. A renamed file's own loaded buffer follows; for a renamed directory, every loaded buffer whose
---- path was under the old directory is rewritten to the new prefix.
+--- Perform the renames. A renamed file's own loaded buffer follows; for a renamed
+--- directory, every loaded buffer whose path was under the old directory is
+--- rewritten to the new prefix.
 ---@param matches RP_FNameMatch[]
 ---@return integer renamed, string[] errors
 function M.apply(matches)
@@ -219,10 +231,11 @@ function M.apply(matches)
     if ok_rename then
       renamed = renamed + 1
       if m.is_dir then
-        local old_prefix, new_prefix = m.old_path .. "/", m.new_path .. "/"
+        local old_dir = comparable(m.old_path)
+        local old_prefix, new_prefix = old_dir .. "/", m.new_path .. "/"
         for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-          local name = vim.api.nvim_buf_get_name(bufnr)
-          if name == m.old_path then
+          local name = comparable(vim.api.nvim_buf_get_name(bufnr))
+          if name == old_dir then
             follow_rename(bufnr, m.new_path)
           elseif name:sub(1, #old_prefix) == old_prefix then
             follow_rename(bufnr, new_prefix .. name:sub(#old_prefix + 1))

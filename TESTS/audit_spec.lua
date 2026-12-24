@@ -364,14 +364,21 @@ it("ReplaceFNames: an open file can be saved under its new name", function()
   write_file("r/dir_old/in.txt", "one\n")
   local file = write_file("r/a_old.txt", "one\n")
   local dirty = write_file("r/b_old.txt", "one\n")
-  for _, path in ipairs({ tmp .. "/r/dir_old/in.txt", dirty, file }) do
+  local cwd = vim.fn.getcwd()
+  vim.cmd.cd(tmp .. "/r") -- a relative name gives the buffer the separators of the system
+  for _, path in ipairs({ "dir_old/in.txt", dirty, file }) do
     vim.cmd("silent edit " .. path)
     vim.bo.bufhidden = "hide"
   end
+  vim.cmd.cd(cwd)
   local dirty_buf = vim.fn.bufnr(dirty)
   vim.api.nvim_buf_set_lines(dirty_buf, 0, -1, false, { "not saved yet" })
-  local _, errors = fnames.apply(fnames.collect("_old", "_new", tmp .. "/r", {}))
+  local in_dir = vim.fn.bufnr(tmp .. "/r/dir_old/in.txt")
+  -- the scope as a command gives it: with the separators of the system
+  local scope = vim.fn.fnamemodify(tmp .. "/r", ":p")
+  local _, errors = fnames.apply(fnames.collect("_old", "_new", scope, {}))
   eq({}, errors)
+  eq(tmp .. "/r/dir_new/in.txt", vim.fs.normalize(vim.api.nvim_buf_get_name(in_dir)))
   for _, name in ipairs({ "/r/a_new.txt", "/r/dir_new/in.txt" }) do
     vim.cmd("silent buffer " .. vim.fn.bufadd(tmp .. name))
     vim.api.nvim_buf_set_lines(0, 0, -1, false, { "two" })
