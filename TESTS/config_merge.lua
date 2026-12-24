@@ -424,6 +424,15 @@ do
   config.setup({})
 end
 
+do
+  -- the same for the redraw interval: math.huge means "never redraw"
+  config.setup({ progress_throttle_ms = math.huge })
+  local ms = config.get().progress_throttle_ms
+  check("math.huge: progress_throttle_ms stays unlimited", ms >= 2 ^ 53, ms)
+  check("math.huge: progress_throttle_ms is no issue", #config.issues() == 0)
+  config.setup({})
+end
+
 print(string.format("\n=== %d passed, %d failed ===", pass, fail))
 if fail > 0 then
   vim.cmd("cquit 1")
