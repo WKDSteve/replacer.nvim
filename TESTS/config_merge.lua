@@ -413,6 +413,14 @@ do
   check("math.huge: max_file_size stays unlimited", c.max_file_size >= 2 ^ 53, c.max_file_size)
   check("math.huge: history_max_entries stays unlimited", c.history_max_entries >= 2 ^ 53)
   check("math.huge: no issue", #config.issues() == 0)
+  -- and rg takes the limit: written as digits, not as 9.007199254741e+15
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, "p")
+  vim.fn.writefile({ "needle" }, dir .. "/a.txt")
+  config.setup({ safe_mode = true, max_file_size = math.huge, search_engine = "ripgrep" })
+  local items = require("replacer.rg").collect("needle", { dir }, config.get())
+  check("math.huge: a search still finds", #(items or {}) == 1, #(items or {}))
+  vim.fn.delete(dir, "rf")
   config.setup({})
 end
 
