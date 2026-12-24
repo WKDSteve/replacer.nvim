@@ -313,7 +313,7 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
     if seg == old_text then
       local repl = effective_new_text(old_text, new_text, cfg, old, line, s)
       local ok_set = repl ~= nil
-        and pcall(vim.api.nvim_buf_set_text, bufnr, row, s, row, e, { repl })
+        and pcall(vim.api.nvim_buf_set_text, bufnr, row, s, row, e, vim.split(repl, "\r?\n"))
       no_groups = no_groups or repl == nil
       if ok_set then
         file_spots = file_spots + 1
