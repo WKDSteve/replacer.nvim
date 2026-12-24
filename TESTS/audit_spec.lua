@@ -299,5 +299,14 @@ it("checkpoint: undo does not count a file it could not write", function()
   eq(1, (checkpoint.undo(id)), "the snapshot is still there")
 end)
 
+it("checkpoint: of several in one second the last is the most recent", function()
+  local checkpoint = require("replacer.checkpoint")
+  local path = write_file("l.txt", "foo\n")
+  for _ = 1, 8 do
+    local id = checkpoint.create({ hit(path, 1, 0, "foo") })
+    eq(id, checkpoint.list()[1])
+  end
+end)
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

@@ -97,7 +97,10 @@ function M.create(items)
     return nil
   end
 
-  local id = os.date("%Y%m%d-%H%M%S") .. "-" .. tostring(math.random(1000, 9999))
+  -- down to the microsecond, so that the order of the names is the order in time:
+  -- :ReplaceBatch makes one checkpoint per pair, several in a second
+  local sec, usec = (vim.uv or vim.loop).gettimeofday()
+  local id = os.date("%Y%m%d-%H%M%S", sec) .. ("-%06d"):format(usec)
   local dir = checkpoints_dir() .. "/" .. id
   local ok_mkdir = pcall(vim.fn.mkdir, dir, "p")
   if not ok_mkdir then
