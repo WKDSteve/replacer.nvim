@@ -81,6 +81,10 @@ function M.add(request, result)
     save({})
     return
   end
+  -- :ReplaceBatch asks once for all its pairs and turns the question off for each;
+  -- a pair repeated on its own must ask again
+  local overrides = vim.deepcopy(request.overrides or {})
+  overrides.confirm_all, overrides.confirm_wide_scope = nil, nil
   local history = M.load()
   table.insert(history, 1, {
     timestamp = os.time(),
@@ -88,6 +92,10 @@ function M.add(request, result)
     new = request.new,
     scope = request.scope,
     all = request.all and true or false,
+    -- without these a run limited to *.md would be repeated on every file
+    overrides = overrides,
+    filters = request.filters,
+    line_range = request.line_range,
     files = result and result.files or nil,
     spots = result and result.spots or nil,
   })
@@ -133,18 +141,15 @@ function M.pick(run_fun)
       if not choice then
         return
       end
-      ---@type RP_Request
-      local req = {
-        old = choice.old,
-        new = choice.new,
-        scope = choice.scope or "",
-        all = choice.all and true or false,
-        dry = false,
-        export = nil,
-        line_range = nil,
-        overrides = {},
-        filters = { file_types = {}, globs = {}, exclude = {} },
-      }
+      local req = require("replacer.presets").request_from(choice)
+      if not req then
+        notify.error("this history entry is corrupt (old/new must be strings)")
+        return
+      end
+      local range = choice.line_range
+      if type(range) == "table" and type(range[1]) == "number" and type(range[2]) == "number" then
+        req.line_range = { range[1], range[2] }
+      end
       run_fun(req)
     end,
   })
