@@ -220,6 +220,15 @@ it("--word: a letter outside ASCII is part of the word", function()
   eq({ 6, 13, 37 }, cols)
 end)
 
+it("--word: a long line with many matches is no matter of minutes", function()
+  local path = write_file("x.txt", ("ab, "):rep(20000) .. "\n")
+  local cfg = cfg_with({ word_boundary = true, search_engine = "vimgrep" })
+  local start = vim.uv.hrtime()
+  eq(20000, #require("replacer.rg").collect("ab", { path }, cfg))
+  local ms = (vim.uv.hrtime() - start) / 1e6
+  eq(true, ms < 5000, ("%d ms"):format(ms))
+end)
+
 it("ripgrep: a regex to the end of the line fits CRLF files", function()
   local path = write_file("i.txt", "foo one\r\nlast foo\r\n")
   local rg = require("replacer.rg")

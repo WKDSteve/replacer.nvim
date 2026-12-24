@@ -497,14 +497,15 @@ end
 
 ---@internal
 --- The character that ends right before byte `col0` of `line`, and the one that
---- starts at byte `stop0`.
+--- starts at byte `stop0`. Only the four bytes a character can have are looked at:
+--- with the whole line, a long one with many matches took minutes.
 ---@param line string
 ---@param col0 integer
 ---@param stop0 integer
 ---@return string|nil before, string|nil after
 local function neighbours(line, col0, stop0)
-  return line:sub(1, col0):match("[%z\1-\127\192-\255][\128-\191]*$"),
-    line:sub(stop0 + 1):match("^[%z\1-\127\192-\255][\128-\191]*")
+  return line:sub(math.max(1, col0 - 3), col0):match("[%z\1-\127\192-\255][\128-\191]*$"),
+    line:sub(stop0 + 1, stop0 + 4):match("^[%z\1-\127\192-\255][\128-\191]*")
 end
 
 ---@internal
