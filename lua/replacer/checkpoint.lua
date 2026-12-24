@@ -37,9 +37,10 @@ local function write_exact(path, content)
   if not ok or not fh then
     return false
   end
-  fh:write(content)
-  fh:close()
-  return true
+  -- a full disk shows up in the write or, for what was buffered, in the close
+  local written = fh:write(content)
+  local closed = fh:close()
+  return written ~= nil and written ~= false and closed == true
 end
 
 ---@internal
@@ -109,7 +110,12 @@ function M.create(items)
     -- name, and undo then wrote one file's content into the other.
     local snap_name = tostring(i)
     local content = read_current(path)
-    if content and write_exact(dir .. "/" .. snap_name, content) then
+    if content then
+      if not write_exact(dir .. "/" .. snap_name, content) then
+        -- half a snapshot would be written over the whole file by :ReplaceUndo
+        vim.fn.delete(dir, "rf")
+        return nil
+      end
       manifest[#manifest + 1] = { path = path, snapshot = snap_name }
     end
   end
