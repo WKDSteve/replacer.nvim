@@ -1,0 +1,115 @@
+-- TESTS/audit_spec.lua -- defects found by reading the plugin module by module, one case each: what a run
+-- must not do to files, buffers and matches it was not asked about. Everything lives in a temp folder.
+-- Run:  nvim -l TESTS/audit_spec.lua
+---@diagnostic disable: need-check-nil, undefined-field, duplicate-set-field
+
+local here = debug.getinfo(1, "S").source:sub(2):gsub("\\", "/"):match("^(.*)/[^/]+$") or "."
+vim.opt.runtimepath:append(vim.fn.fnamemodify(here, ":p:h:h"))
+assert(dofile(here .. "/resolve_lib_nvim.lua")(), "lib.nvim not found")
+assert(dofile(here .. "/resolve_ui_nvim.lua")(), "ui.nvim not found")
+
+local apply = require("replacer.apply")
+local config = require("replacer.config")
+
+local tmp, said
+
+---@param rel string
+---@param content string
+---@return string path
+local function write_file(rel, content)
+  local path = tmp .. "/" .. rel
+  vim.fn.mkdir(vim.fs.dirname(path), "p")
+  local fh = assert(io.open(path, "wb"))
+  fh:write(content)
+  fh:close()
+  return path
+end
+
+---@param path string
+---@return string
+local function read_file(path)
+  local fh = assert(io.open(path, "rb"))
+  local content = fh:read("*a")
+  fh:close()
+  return content
+end
+
+---@param path string
+---@param lnum integer
+---@param col0 integer
+---@param old string
+---@param line string|nil
+---@return RP_Match
+local function hit(path, lnum, col0, old, line)
+  return {
+    id = lnum * 1000 + col0,
+    path = path,
+    lnum = lnum,
+    col0 = col0,
+    old = old,
+    line = line or old,
+  }
+end
+
+---@param overrides table|nil
+---@return RP_Config
+local function cfg_with(overrides)
+  return config.resolve(overrides or {})
+end
+
+---@param want any
+---@param got any
+---@param what string|nil
+local function eq(want, got, what)
+  if not vim.deep_equal(want, got) then
+    local msg = ("%swant %s, got %s"):format(
+      what and what .. ": " or "",
+      vim.inspect(want),
+      vim.inspect(got)
+    )
+    error(msg, 2)
+  end
+end
+
+local pass, fail = 0, 0
+
+---One case in a fresh folder, with the default config and what was notified in `said`.
+---@param name string
+---@param body fun()
+local function it(name, body)
+  tmp = vim.fs.normalize(vim.uv.fs_realpath(vim.fs.dirname(vim.fn.tempname())))
+    .. "/replacer-audit-"
+    .. vim.uv.hrtime()
+  vim.fn.mkdir(tmp, "p")
+  config.setup({ confirm_all = false, deps_popup = false, tree = false })
+  said = {}
+  local real_notify = vim.notify
+  vim.notify = function(msg)
+    said[#said + 1] = tostring(msg)
+  end
+  local ok, err = xpcall(body, debug.traceback)
+  vim.notify = real_notify
+  vim.cmd("silent! %bwipeout!")
+  vim.fn.delete(tmp, "rf")
+  if ok then
+    pass = pass + 1
+    print("PASS  " .. name)
+  else
+    fail = fail + 1
+    print("FAIL  " .. name .. "  -> " .. tostring(err))
+  end
+end
+
+it("apply: unsaved edits of a file in which nothing was replaced are not written", function()
+  local path = write_file("a.txt", "foo\n")
+  vim.cmd("silent edit " .. path)
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { "not saved yet" })
+  local files, spots =
+    apply.apply_matches({ hit(path, 1, 0, "foo") }, "foo", "bar", true, cfg_with())
+  eq({ 0, 0 }, { files, spots })
+  eq("foo\n", read_file(path))
+  eq(true, vim.bo.modified)
+end)
+
+print(("%d passed, %d failed"):format(pass, fail))
+os.exit(fail == 0 and 0 or 1)

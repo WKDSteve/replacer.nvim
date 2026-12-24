@@ -309,8 +309,9 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
     cfg
   )
 
-  -- Write or count modified files.
-  if vim.bo[bufnr].modified then
+  -- Write or count modified files. Without a spot replaced here, a modified buffer
+  -- holds nothing but the user's own unsaved edits: they are not ours to write.
+  if file_spots > 0 and vim.bo[bufnr].modified then
     if write_changes then
       require("replacer.hooks").run("before_write", { path = path, bufnr = bufnr }, cfg)
       local ok_write = pcall(function()
