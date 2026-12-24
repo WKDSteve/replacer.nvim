@@ -2,11 +2,11 @@
 -- prozesse-von-baum-aktion-und-lsp-in-der-echten-confi, the two --lsp points). In a throwaway Lua project with a
 -- module and a user of it: with lua_ls attached, the rename of a field goes through the language server and reaches
 -- the other file; after the client is stopped, the same kind of line falls back to the plain text replace of the
--- one file, with the notice. The config loads replacer.nvim from where it installs it, not from this checkout. No
+-- one file. The config loads replacer.nvim from where it installs it, not from this checkout. No
 -- `feature` on purpose: the catalog entry `replacer.lsp-rename` is `perf = "user"`. Only where the config is
 -- installed (a skip on CI and without an init.lua); a reported skip without lua-language-server.
--- The tree action ("Replace in this file or folder" in filetree.nvim) and the process list in the task manager are
--- not here: they stay by hand (the action is a tree click; a process list needs app-proc-watch).
+-- The tree action is in replace-tree-real.sheet.lua; the rename and the fallback on this checkout, with the wording of
+-- the result, are in replace-lsp.sheet.lua.
 return {
   id = "replacer.lsp-user-config",
   title = "replacer.nvim: :Replace --lsp renames through the real lua_ls, and falls back to text without a server",
@@ -119,10 +119,5 @@ return {
       timeout = 30000,
       note = "it falls back to the plain text replace of this file",
     },
-  },
-  judge = {},
-  manual = {
-    "In the tree of filetree.nvim: 'Replace in this file or folder' on a folder lists only that folder's matches, the editor does not freeze, and the task manager shows one short rg only",
-    "Without a server the fallback says so visibly (the notice wording is not asserted here)",
   },
 }

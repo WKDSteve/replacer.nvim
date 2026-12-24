@@ -62,7 +62,15 @@ return {
   -- "l" = `nvim -l`.
   host = "c",
   -- Environment variables the specs read; a child editor inherits an allowlist only (never secrets).
-  env_allow = { "LIB_NVIM_PATH", "PICKERS_NVIM_PATH", "UI_NVIM_PATH" },
+  -- The last three: where the sheets find a plugin that is no dependency (TESTS/sheets/_plugins.lua), a skip without it.
+  env_allow = {
+    "LIB_NVIM_PATH",
+    "PICKERS_NVIM_PATH",
+    "UI_NVIM_PATH",
+    "FILETREE_NVIM_DIR",
+    "FZF_LUA_DIR",
+    "TELESCOPE_NVIM_DIR",
+  },
   ci = {
     -- The GitHub workflow, generated: `testing init --workflow=public --force` writes .github/workflows/ci.yml from
     -- this (testing.nvim docs/WORKFLOW-CI.md); the step workflow-in-sync keeps the two together.
