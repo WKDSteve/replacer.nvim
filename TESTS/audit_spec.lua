@@ -372,5 +372,22 @@ it("ReplaceFNames: an open file can be saved under its new name", function()
   eq({ "not saved yet" }, vim.api.nvim_buf_get_lines(dirty_buf, 0, -1, false))
 end)
 
+it("--no-hidden: files in a hidden folder are hidden, too", function()
+  write_file("s/.cfg/git1.txt", "foo\n")
+  write_file("s/sub/.cfg/git2.txt", "foo\n")
+  write_file("s/sub/git3.txt", "foo\n")
+  local names = require("replacer.fnames").collect("git", "x", tmp .. "/s", { hidden = false })
+  eq(
+    { tmp .. "/s/sub/git3.txt" },
+    vim.tbl_map(function(m)
+      return m.old_path
+    end, names)
+  )
+  local cfg = cfg_with({ hidden = false, search_engine = "vimgrep" })
+  eq(1, #require("replacer.rg").collect("foo", { tmp .. "/s" }, cfg))
+  -- the scope itself was named: what it is below does not count
+  eq(1, #require("replacer.rg").collect("foo", { tmp .. "/s/.cfg" }, cfg))
+end)
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

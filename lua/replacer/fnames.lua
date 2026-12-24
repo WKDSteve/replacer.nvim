@@ -101,7 +101,9 @@ function M.collect(pattern, replacement, scope, cfg)
   local matches = {}
   for _, e in ipairs(entries) do
     local name = vim.fn.fnamemodify(e.path, ":t")
-    local hidden_excluded = cfg.hidden == false and name:sub(1, 1) == "."
+    -- hidden is also what lies in a hidden directory below the scope, as for ripgrep
+    local below = e.path == p and name or e.path:sub(#p + 2)
+    local hidden_excluded = cfg.hidden == false and ("/" .. below):find("/.", 1, true) ~= nil
     -- the trailing slash also catches the `.git` entry itself, not only what is below it
     local git_excluded = cfg.exclude_git_dir ~= false
       and (e.path .. "/"):find("[/\\]%.git[/\\]") ~= nil

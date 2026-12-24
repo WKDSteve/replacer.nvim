@@ -124,7 +124,9 @@ local function list_files(root, cfg, acc)
   for name, typ in iter do
     -- skip .git subtree
     local in_git_dir = cfg.exclude_git_dir and name:find("%.git[/\\]")
-    if typ == "file" and not in_git_dir then
+    -- a file in a hidden directory is hidden, too, as for ripgrep
+    local in_hidden_dir = cfg.hidden == false and ("/" .. name):find("/%.[^/]*/") ~= nil
+    if typ == "file" and not in_git_dir and not in_hidden_dir then
       local full = root .. "/" .. name
       if passes_filters(full, cfg) then
         n = n + 1
