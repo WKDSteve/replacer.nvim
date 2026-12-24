@@ -501,6 +501,50 @@ do
 end
 
 --------------------------------------------------------------------------------
+-- 5b2) replacer.config is built with lib.lua.config.new. An older lib.nvim has the
+--    module without that function: :checkhealth and setup() both say to update it.
+--------------------------------------------------------------------------------
+do
+  local lib_config = require("lib.lua.config")
+  local real_new, real_config = lib_config.new, package.loaded["replacer.config"]
+  lib_config.new = nil
+  package.loaded["replacer.config"] = nil
+  local seen, ok_check, err = run_health()
+  -- twice: the plugin file loads the module before the user's setup() does
+  local messages = {}
+  for i = 1, 2 do
+    local ok, e = pcall(function()
+      require("replacer.config").setup({})
+    end)
+    messages[i] = ok and "no error" or tostring(e)
+  end
+  lib_config.new = real_new
+  package.loaded["replacer.config"] = real_config
+
+  check("config.new missing: health.check() still runs to completion", ok_check, err)
+  local naming = entries_naming(seen, "lib.lua.config.new not found")
+  check(
+    "config.new missing: reported once, as an error that says to update lib.nvim",
+    #naming == 1
+      and naming[1].kind == "error"
+      and type(naming[1].advice) == "table"
+      and tostring(naming[1].advice[1]):find("Update 'WKDSteve/lib.nvim'", 1, true) ~= nil,
+    vim.inspect(naming)
+  )
+  for i, message in ipairs(messages) do
+    check(
+      ("config.new missing: setup() says to update lib.nvim (call %d)"):format(i),
+      message:find("update 'WKDSteve/lib.nvim'", 1, true) ~= nil,
+      message
+    )
+  end
+  check(
+    "config.new present: reported as available",
+    #entries_naming((run_health()), "lib.lua.config.new available") == 1
+  )
+end
+
+--------------------------------------------------------------------------------
 -- 5c) lib.nvim.hooks is installed but throws on load. That is NOT "not found"
 --    (updating lib.nvim is the wrong advice for a half-applied update or a
 --    local edit), and the module's own load error must reach the report.

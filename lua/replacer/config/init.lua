@@ -185,6 +185,12 @@ end
 ---A config object over `defaults`.
 ---@param defaults table
 local function new_store(defaults)
+  if type(lib_config.new) ~= "function" then
+    error(
+      "replacer.nvim needs a newer lib.nvim (no lib.lua.config.new): update 'WKDSteve/lib.nvim'",
+      0
+    )
+  end
   return lib_config.new(defaults, {
     name = "replacer",
     schema = SCHEMA,
@@ -194,7 +200,15 @@ local function new_store(defaults)
   })
 end
 
-local store = new_store(Defaults)
+local current_store
+
+---@internal
+---The store of `setup()`. Made on first use, not while this module loads: a second `require` of a
+---module that failed to load only says "loop or previous error", not what is wrong.
+local function store()
+  current_store = current_store or new_store(Defaults)
+  return current_store
+end
 
 --------------------------------------------------------------------------------
 -- Public API
@@ -208,8 +222,8 @@ local store = new_store(Defaults)
 --- @param opts RP_Config|table|nil
 --- @return nil
 function M.setup(opts)
-  store.setup(opts)
-  local issues = store.issues()
+  store().setup(opts)
+  local issues = store().issues()
   if #issues > 0 then
     require("replacer.util.notify").warn("setup(): ignored config: " .. table.concat(issues, "; "))
   end
@@ -218,14 +232,14 @@ end
 --- Get the current effective configuration (deep copy, read-only for callers).
 --- @return RP_Config
 function M.get()
-  return store.snapshot()
+  return store().snapshot()
 end
 
 --- What the last `setup()` had to reject or degrade, one human-readable line
 --- each. Empty when everything was accepted. See `:checkhealth replacer`.
 --- @return string[]
 function M.issues()
-  return store.issues()
+  return store().issues()
 end
 
 --- Resolve a partial override against the current state (without mutating it).
@@ -235,7 +249,7 @@ end
 --- @param partial table|nil
 --- @return RP_Config
 function M.resolve(partial)
-  local run = new_store(store.snapshot())
+  local run = new_store(store().snapshot())
   run.setup(type(partial) == "table" and partial or {})
   return run.snapshot()
 end

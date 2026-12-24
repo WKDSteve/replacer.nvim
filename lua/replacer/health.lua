@@ -141,6 +141,23 @@ local function check_lib_nvim(health)
     consequence = "every apply will fail",
   })
 
+  -- replacer.config is built with lib.lua.config.new; an older lib.nvim has the module without it
+  local config_loaded, lib_config = pcall(require, "lib.lua.config")
+  if config_loaded and (type(lib_config) ~= "table" or type(lib_config.new) ~= "function") then
+    health.error("lib.lua.config.new not found — setup() and every command will fail", {
+      "Update 'WKDSteve/lib.nvim' (replacer.config needs lib.lua.config.new)",
+    })
+  else
+    report_required_module(health, "lib.lua.config", {
+      ok = "lib.lua.config.new available (configuration)",
+      missing = "lib.lua.config not found — setup() and every command will fail",
+      missing_advice = {
+        "Update 'WKDSteve/lib.nvim' (replacer.config needs lib.lua.config.new)",
+      },
+      consequence = "setup() and every command will fail",
+    })
+  end
+
   -- replacer.casing delegates to lib.lua.strings (case_preserve); an older lib.nvim lacks the functions
   local loaded, strings = pcall(require, "lib.lua.strings")
   if
@@ -281,7 +298,11 @@ local function check_config(health)
     return
   end
 
-  local cfg = cfg_mod.get()
+  local ok_cfg, cfg = pcall(cfg_mod.get)
+  if not ok_cfg then
+    health.error("replacer.config cannot be built: " .. tostring(cfg), { "See lib.nvim above" })
+    return
+  end
 
   -- ERR-22: an invalid single config value degrades to its default silently
   -- at the `validate()` call site -- `setup()` records what it had to
