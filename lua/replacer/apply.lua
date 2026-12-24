@@ -66,12 +66,13 @@ end
 ---@param cfg RP_Config|nil
 ---@param old_pattern string|nil    # the searched pattern; needed for \0-\9 in regex mode
 ---@param line string|nil           # the match's own source line; needed for \0-\9
+---@param col0 integer|nil          # where the match starts in `line`
 ---@return string
-local function effective_new_text(old_text, new_text, cfg, old_pattern, line)
+local function effective_new_text(old_text, new_text, cfg, old_pattern, line, col0)
   if cfg and cfg.literal == false and old_pattern and line then
     local regex = require("replacer.regex")
     if regex.has_backrefs(new_text) then
-      new_text = regex.expand_backrefs(new_text, line, old_pattern)
+      new_text = regex.expand_backrefs(new_text, line, old_pattern, col0)
     end
   end
   if cfg and cfg.case_preserve then
@@ -134,7 +135,7 @@ function M.compute_file_edits(lines, matches, new_text, cfg, old_pattern)
         local s, e = it.col0, it.col0 + #old_text
         local seg = line:sub(s + 1, e)
         if seg == old_text then
-          local repl = effective_new_text(old_text, new_text, cfg, old_pattern, it.line)
+          local repl = effective_new_text(old_text, new_text, cfg, old_pattern, it.line, s)
           line = line:sub(1, s) .. repl .. line:sub(e + 1)
           spots = spots + 1
         else
@@ -279,7 +280,7 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
     local seg = line:sub(s + 1, e)
 
     if seg == old_text then
-      local repl = effective_new_text(old_text, new_text, cfg, old, line)
+      local repl = effective_new_text(old_text, new_text, cfg, old, line, s)
       local ok_set = pcall(vim.api.nvim_buf_set_text, bufnr, row, s, row, e, { repl })
       if ok_set then
         file_spots = file_spots + 1

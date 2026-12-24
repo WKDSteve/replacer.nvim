@@ -18,6 +18,8 @@
 
 local notify = require("replacer.util.notify")
 
+local bufnr_exact = require("replacer.util.buffer").exact
+
 local M = {}
 
 --------------------------------------------------------------------------------
@@ -51,24 +53,6 @@ local function replace_all_literal(text, old, new)
     i = e + 1
   end
   return table.concat(parts)
-end
-
----@internal
---- Find a loaded buffer by exact path. `vim.fn.bufnr()` treats a string
---- argument as a |file-pattern| (matched with 'magic'), not a literal path
---- -- `[`, `*`, `?`, `.` in `path` are regex operators there, and it also
---- substring-matches, so an unrelated buffer whose name merely contains
---- `path` could win. Walking the buffer list and comparing full names is
---- the literal equivalent.
----@param path string
----@return integer bufnr  # -1 if no loaded buffer has this exact name
-local function bufnr_exact(path)
-  for _, b in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_get_name(b) == path then
-      return b
-    end
-  end
-  return -1
 end
 
 ---@internal
@@ -118,7 +102,9 @@ function M.collect(pattern, replacement, scope, cfg)
   for _, e in ipairs(entries) do
     local name = vim.fn.fnamemodify(e.path, ":t")
     local hidden_excluded = cfg.hidden == false and name:sub(1, 1) == "."
-    local git_excluded = cfg.exclude_git_dir ~= false and e.path:find("[/\\]%.git[/\\]") ~= nil
+    -- the trailing slash also catches the `.git` entry itself, not only what is below it
+    local git_excluded = cfg.exclude_git_dir ~= false
+      and (e.path .. "/"):find("[/\\]%.git[/\\]") ~= nil
     if not hidden_excluded and not git_excluded and name:find(pattern, 1, true) then
       local dir = vim.fn.fnamemodify(e.path, ":h")
       local new_name = replace_all_literal(name, pattern, replacement)

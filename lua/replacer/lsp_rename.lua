@@ -74,39 +74,67 @@ local function rename_capable_client(bufnr)
   return nil
 end
 
---- Attempt an LSP rename for `match`. Always calls `on_done(ok)` exactly
---- once: true when the LSP workspace edit was applied, false to signal
---- "fall back to plain text replace" for this match.
+---@internal
+--- A match that is only part of a longer identifier ("foo" in "foobar"): the
+--- server would rename the whole symbol, which is not what was searched.
+---@param match RP_Match
+---@param line string
+---@return boolean
+local function is_whole_identifier(match, line)
+  local after = match.col0 + #match.old + 1
+  return not line:sub(match.col0, match.col0):match("[%w_]")
+    and not line:sub(after, after):match("[%w_]")
+end
+
+---@internal
+--- Column of byte `col0` in the unit the server counts in.
+---@param line string
+---@param col0 integer
+---@param encoding string
+---@return integer
+local function server_column(line, col0, encoding)
+  if encoding == "utf-8" then
+    return col0
+  end
+  local ok, utf32, utf16 = pcall(vim.str_utfindex, line:sub(1, col0))
+  if not ok then
+    return col0
+  end
+  return encoding == "utf-32" and utf32 or utf16
+end
+
+---@internal
+--- Ask the server for the edit that renames `match`; nothing is applied here.
+--- Always calls `on_edit` exactly once, with nil for "fall back to plain text".
 ---@param match RP_Match
 ---@param new_text string
----@param on_done fun(ok: boolean)
+---@param on_edit fun(found: { edit: table, client: table, uri: string, line: integer, character: integer }|nil)
 ---@return nil
-function M.try_rename(match, new_text, on_done)
+local function request_edit(match, new_text, on_edit)
   if not M.looks_like_identifier(match.old) or not M.looks_like_identifier(new_text) then
-    on_done(false)
-    return
+    return on_edit(nil)
   end
 
   local ok_add, bufnr = pcall(vim.fn.bufadd, match.path)
   if not ok_add or not bufnr or bufnr == 0 then
-    on_done(false)
-    return
+    return on_edit(nil)
   end
   pcall(vim.fn.bufload, bufnr)
   if not vim.api.nvim_buf_is_loaded(bufnr) then
-    on_done(false)
-    return
+    return on_edit(nil)
   end
 
   local client = rename_capable_client(bufnr)
-  if not client then
-    on_done(false)
-    return
+  local line = vim.api.nvim_buf_get_lines(bufnr, match.lnum - 1, match.lnum, false)[1] or ""
+  if not client or not is_whole_identifier(match, line) then
+    return on_edit(nil)
   end
 
+  local uri = vim.uri_from_bufnr(bufnr)
+  local character = server_column(line, match.col0, client.offset_encoding or "utf-16")
   local params = {
-    textDocument = { uri = vim.uri_from_bufnr(bufnr) },
-    position = { line = match.lnum - 1, character = match.col0 },
+    textDocument = { uri = uri },
+    position = { line = match.lnum - 1, character = character },
     newName = new_text,
   }
 
@@ -114,37 +142,96 @@ function M.try_rename(match, new_text, on_done)
   -- works across every Neovim LSP client API generation, unlike the
   -- method-call sugar which only exists on newer client objects.
   local ok_req = client.request(client, "textDocument/rename", params, function(err, result)
-    if err or not result then
-      on_done(false)
-      return
+    if err or type(result) ~= "table" then
+      return on_edit(nil)
     end
-    local ok_apply =
-      pcall(vim.lsp.util.apply_workspace_edit, result, client.offset_encoding or "utf-16")
-    on_done(ok_apply == true)
+    on_edit({
+      edit = result,
+      client = client,
+      uri = uri,
+      line = match.lnum - 1,
+      character = character,
+    })
   end, bufnr)
 
   if not ok_req then
-    on_done(false)
+    on_edit(nil)
   end
 end
 
+---@internal
+--- One workspace edit out of the answers of one server. Every answer was
+--- computed on the same, unchanged text, so two matches of one symbol bring the
+--- same edits twice; each is kept once.
+---@param found { edit: table }[]
+---@return table edit
+---@return table<string, true> starts  # "uri|line|character" of every text edit
+local function merge_edits(found)
+  local seen, starts = {}, {}
+  local by_uri, uris, operations = {}, {}, {}
+
+  local function add(uri, edits)
+    if not by_uri[uri] then
+      by_uri[uri] = {}
+      uris[#uris + 1] = uri
+    end
+    for _, e in ipairs(edits) do
+      local from, to = e.range.start, e.range["end"]
+      local start = table.concat({ uri, from.line, from.character }, "|")
+      local id = table.concat({ start, to.line, to.character, e.newText }, "|")
+      if not seen[id] then
+        seen[id] = true
+        starts[start] = true
+        table.insert(by_uri[uri], { range = e.range, newText = e.newText })
+      end
+    end
+  end
+
+  for _, f in ipairs(found) do
+    for _, change in ipairs(f.edit.documentChanges or {}) do
+      if change.kind then -- a file operation
+        local id = vim.inspect(change)
+        if not seen[id] then
+          seen[id] = true
+          operations[#operations + 1] = change
+        end
+      else
+        add(change.textDocument.uri, change.edits)
+      end
+    end
+    if not f.edit.documentChanges then
+      for uri, edits in pairs(f.edit.changes or {}) do
+        add(uri, edits)
+      end
+    end
+  end
+
+  local changes = {}
+  for _, uri in ipairs(uris) do
+    -- version 0: "not versioned"; Neovim compares it as a number
+    changes[#changes + 1] = { textDocument = { uri = uri, version = 0 }, edits = by_uri[uri] }
+  end
+  return { documentChanges = vim.list_extend(changes, operations) }, starts
+end
+
 --- Attempt LSP rename for every item in `items`, blocking (vim.wait) until
---- every attempt finishes or `timeout_ms` elapses. Any item still pending
---- at the timeout is treated as a fallback (never applied twice).
+--- every server answered or `timeout_ms` elapses. The answers are collected
+--- first and applied together: applying each one as it arrives would run the
+--- second edit of a symbol on text the first already changed. An answer after
+--- the timeout is ignored, its item is a fallback (never applied twice).
 ---@param items RP_Match[]
 ---@param new_text string
 ---@param timeout_ms integer|nil
 ---@return RP_Match[] lsp_renamed, RP_Match[] fallback
 ---@see replacer.apply.apply_matches
 function M.try_rename_batch(items, new_text, timeout_ms)
-  local pending = #items
-  ---@type table<integer, boolean>
-  local results = {}
+  local pending, closed = #items, false
+  local found = {}
 
   for i, it in ipairs(items) do
-    M.try_rename(it, new_text, function(ok)
-      if results[i] == nil then
-        results[i] = ok
+    request_edit(it, new_text, function(answer)
+      if not closed then
+        found[i] = answer
         pending = pending - 1
       end
     end)
@@ -155,17 +242,54 @@ function M.try_rename_batch(items, new_text, timeout_ms)
       return pending <= 0
     end, 10)
   end
+  closed = true
+
+  local groups, order = {}, {}
+  for i = 1, #items do
+    local f = found[i]
+    if f then
+      if not groups[f.client] then
+        groups[f.client] = {}
+        order[#order + 1] = f.client
+      end
+      table.insert(groups[f.client], f)
+    end
+  end
+
+  local renamed_at = {}
+  for _, client in ipairs(order) do
+    local ok_merge, edit, starts = pcall(merge_edits, groups[client])
+    if
+      ok_merge
+      and pcall(vim.lsp.util.apply_workspace_edit, edit, client.offset_encoding or "utf-16")
+    then
+      renamed_at = vim.tbl_extend("force", renamed_at, starts)
+    end
+  end
 
   ---@type RP_Match[]
   local lsp_renamed, fallback = {}, {}
   for i, it in ipairs(items) do
-    if results[i] == true then
+    local f = found[i]
+    if f and renamed_at[table.concat({ f.uri, f.line, f.character }, "|")] then
       lsp_renamed[#lsp_renamed + 1] = it
     else
       fallback[#fallback + 1] = it
     end
   end
   return lsp_renamed, fallback
+end
+
+--- Attempt an LSP rename for one match. Calls `on_done(ok)` exactly once: true
+--- when the workspace edit was applied, false to signal "fall back to plain
+--- text replace" for this match. Blocks like |try_rename_batch|.
+---@param match RP_Match
+---@param new_text string
+---@param on_done fun(ok: boolean)
+---@return nil
+function M.try_rename(match, new_text, on_done)
+  local renamed = M.try_rename_batch({ match }, new_text)
+  on_done(#renamed == 1)
 end
 
 return M

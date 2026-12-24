@@ -42,13 +42,14 @@ end
 ---@param new_text string
 ---@param line string
 ---@param pattern string
+---@param col0 integer|nil  # where the match starts in `line`; without it the first match counts
 ---@return string
-function M.expand_backrefs(new_text, line, pattern)
+function M.expand_backrefs(new_text, line, pattern, col0)
   if not M.has_backrefs(new_text) then
     return new_text
   end
 
-  local ok, groups = pcall(vim.fn.matchlist, line, pattern)
+  local ok, groups = pcall(vim.fn.matchlist, line, pattern, col0 or 0)
   if not ok or type(groups) ~= "table" then
     return new_text
   end

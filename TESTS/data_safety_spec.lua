@@ -1,0 +1,209 @@
+-- Headless test: a run touches the files and spots it names, and the ways back
+-- really lead back. Checkpoint/undo, the buffer lookup, patterns that start with
+-- a dash, backreferences per match, `.git` under :ReplaceFNames, --lsp.
+-- Run:  nvim -l TESTS/data_safety_spec.lua
+
+vim.opt.runtimepath:append(vim.fn.getcwd())
+
+local this_file = debug.getinfo(1, "S").source:sub(2):gsub("\\", "/")
+local dir = this_file:match("^(.*)/[^/]+$") or "."
+for _, name in ipairs({ "lib", "ui" }) do
+  if not dofile(dir .. "/resolve_" .. name .. "_nvim.lua")() then
+    print("FAIL  cannot locate " .. name .. ".nvim (a runtime dependency of replacer.nvim).")
+    os.exit(1)
+  end
+end
+
+local pass, fail = 0, 0
+local function check(name, cond, extra)
+  if cond then
+    pass = pass + 1
+    print("PASS  " .. name)
+  else
+    fail = fail + 1
+    print("FAIL  " .. name .. (extra ~= nil and ("  -> " .. vim.inspect(extra)) or ""))
+  end
+end
+
+local tmp = vim.fn.tempname():gsub("\\", "/")
+vim.fn.mkdir(tmp .. "/foo", "p")
+vim.fn.mkdir(tmp .. "/.git", "p")
+
+local function write_file(name, content)
+  local fh = assert(io.open(tmp .. "/" .. name, "wb"))
+  fh:write(content)
+  fh:close()
+  return tmp .. "/" .. name
+end
+
+local function read_file(path)
+  local fh = assert(io.open(path, "rb"))
+  local content = fh:read("*a")
+  fh:close()
+  return content
+end
+
+local function match(path, col0, old, line)
+  return { id = 1, path = path, lnum = 1, col0 = col0, old = old, line = line }
+end
+
+local config = require("replacer.config")
+local rg = require("replacer.rg")
+
+-- checkpoint: two paths that differ only in a separator, and the exact bytes
+do
+  local checkpoint = require("replacer.checkpoint")
+  local contents = {
+    [write_file("foo/bar.txt", "slash\n")] = "slash\n",
+    [write_file("foo_bar.txt", "underscore\n")] = "underscore\n",
+    [write_file("crlf.txt", "one\r\ntwo\r\n")] = "one\r\ntwo\r\n",
+  }
+  vim.cmd.edit(vim.fn.fnameescape(tmp .. "/crlf.txt"))
+  local items = {}
+  for path in pairs(contents) do
+    items[#items + 1] = match(path, 0, "x", "x")
+  end
+  local id = checkpoint.create(items)
+  for path in pairs(contents) do
+    write_file(path:sub(#tmp + 2), "changed\n")
+  end
+  local restored = checkpoint.undo(id)
+  check("checkpoint: every file is restored", restored == 3, restored)
+  for path, content in pairs(contents) do
+    check(
+      "checkpoint: own bytes back in " .. path:sub(#tmp + 2),
+      read_file(path) == content,
+      read_file(path)
+    )
+  end
+
+  -- unsaved edits are part of the snapshot, in the line endings of the file
+  vim.api.nvim_buf_set_lines(0, 0, 1, false, { "edited" })
+  id = checkpoint.create({ match(tmp .. "/crlf.txt", 0, "x", "x") })
+  vim.cmd("silent edit!")
+  checkpoint.undo(id)
+  local after = read_file(tmp .. "/crlf.txt")
+  check("checkpoint: unsaved edits keep CRLF", after == "edited\r\ntwo\r\n", after)
+  vim.cmd("silent bwipeout!")
+end
+
+-- one modified buffer below the root must not stand in for the whole root
+do
+  local a = write_file("foo/a.txt", "needle\n")
+  write_file("foo/b.txt", "needle\n")
+  vim.cmd.edit(vim.fn.fnameescape(a))
+  vim.api.nvim_buf_set_lines(0, -1, -1, false, { "unsaved" })
+  local items = rg.collect("needle", { tmp .. "/foo" }, config.resolve({}))
+  check("search: a directory is searched whole", #items == 2, items)
+  vim.cmd("silent bwipeout!")
+end
+
+-- a pattern that starts with a dash
+do
+  write_file("foo/a.txt", "-- needle --flag -x\n")
+  for _, old in ipairs({ "-- needle", "--flag", "-x" }) do
+    local items, err = rg.collect(old, { tmp .. "/foo" }, config.resolve({}))
+    check("search: finds " .. old, #items == 1 and err == nil, err or items)
+  end
+end
+
+-- backreferences belong to the match they replace
+do
+  local cfg = config.resolve({ literal = false })
+  local line = "f1 f2"
+  local pattern = "f\\(\\d\\)"
+  local path = write_file("refs.txt", line .. "\n")
+  local function matches()
+    return { match(path, 0, "f1", line), match(path, 3, "f2", line) }
+  end
+  local apply = require("replacer.apply")
+  local planned = apply.compute_file_edits({ line }, matches(), "g\\1", cfg, pattern)
+  check("backrefs: the plan uses each match's own groups", planned[1] == "g1 g2", planned)
+  apply.apply_matches(matches(), pattern, "g\\1", true, cfg)
+  check("backrefs: so does the apply", vim.trim(read_file(path)) == "g1 g2", read_file(path))
+end
+
+-- the .git directory is no rename candidate
+do
+  local fnames = require("replacer.fnames")
+  local found = fnames.collect("git", "hub", tmp, config.resolve({}))
+  check("fnames: .git itself is left alone", #found == 0, found)
+  found = fnames.collect("git", "hub", tmp, config.resolve({ exclude_git_dir = false }))
+  check("fnames: unless exclude_git_dir is off", #found == 1, found)
+end
+
+-- --lsp: a server that renames every whole-word "foo" of the file
+do
+  local path = write_file("sym.txt", "")
+  local bufnr = vim.fn.bufadd(path)
+  vim.fn.bufload(bufnr)
+  local line = "ä foo = foo + foobar"
+  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { line })
+  local uri = vim.uri_from_bufnr(bufnr)
+  local asked = {}
+  local late
+  local client = {
+    offset_encoding = "utf-16",
+    supports_method = function()
+      return true
+    end,
+    request = function(_, _, params, handler)
+      asked[#asked + 1] = params.position.character
+      local edits = {}
+      for _, char in ipairs({ 2, 8 }) do
+        edits[#edits + 1] = {
+          range = {
+            start = { line = 0, character = char },
+            ["end"] = { line = 0, character = char + 3 },
+          },
+          newText = params.newName,
+        }
+      end
+      local function answer()
+        handler(nil, { changes = { [uri] = edits } })
+      end
+      if late then
+        late[#late + 1] = answer
+      else
+        answer()
+      end
+      return true
+    end,
+  }
+  local get_clients, get_active = vim.lsp.get_clients, vim.lsp.get_active_clients
+  local function clients()
+    return { client }
+  end
+  vim.lsp.get_clients, vim.lsp.get_active_clients = clients, clients
+
+  local lsp_rename = require("replacer.lsp_rename")
+  local items =
+    { match(path, 3, "foo", line), match(path, 9, "foo", line), match(path, 15, "foo", line) }
+  local renamed, fallback = lsp_rename.try_rename_batch(items, "foox", 100)
+  local got = vim.api.nvim_buf_get_lines(bufnr, 0, 1, false)[1]
+  check("lsp: a symbol with two matches is renamed once", got == "ä foox = foox + foobar", got)
+  check(
+    "lsp: asks in the server's columns, for whole identifiers only",
+    vim.deep_equal(asked, { 2, 8 }),
+    asked
+  )
+  check(
+    "lsp: part of a longer name stays plain text",
+    #renamed == 2 and #fallback == 1,
+    { renamed, fallback }
+  )
+
+  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { line })
+  late = {}
+  fallback = select(2, lsp_rename.try_rename_batch({ items[1] }, "foox", 20))
+  for _, answer in ipairs(late) do
+    answer()
+  end
+  got = vim.api.nvim_buf_get_lines(bufnr, 0, 1, false)[1]
+  check("lsp: an answer after the timeout changes nothing", got == line and #fallback == 1, got)
+  vim.lsp.get_clients, vim.lsp.get_active_clients = get_clients, get_active
+end
+
+vim.fn.delete(tmp, "rf")
+print(("%d passed, %d failed"):format(pass, fail))
+os.exit(fail == 0 and 0 or 1)

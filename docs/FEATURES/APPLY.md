@@ -72,7 +72,8 @@ file.
 
 `--lsp` tries an LSP-driven rename first for matches whose old/new text both
 look like plain identifiers and whose buffer has an LSP client that
-supports rename; always falls back to a plain text edit otherwise.
+supports rename; always falls back to a plain text edit otherwise. A match that
+is only part of a longer name (`foo` in `foobar`) is a plain text edit, too.
 
 - **Module:** `lsp_rename.lua` (`M.looks_like_identifier`,
   `M.try_rename_batch`)

@@ -35,7 +35,7 @@ local M = {}
 ---@param path string
 ---@return boolean modified, integer|nil bufnr
 local function is_buffer_modified(path)
-  local bufnr = vim.fn.bufnr(path)
+  local bufnr = require("replacer.util.buffer").exact(path)
   if bufnr == -1 then
     return false, nil
   end
@@ -134,6 +134,9 @@ local function build_rg_args(old, roots, cfg)
     end
   end
 
+  -- "-e": without it a pattern that starts with "-" (a Lua comment, a flag) is
+  -- read as an option of rg.
+  args[#args + 1] = "-e"
   args[#args + 1] = old
   for i = 1, #roots do
     args[#args + 1] = roots[i]

@@ -26,7 +26,7 @@ local M = {}
 ---@param path string
 ---@return string[] lines, boolean ok
 local function read_lines(path)
-  local bufnr = vim.fn.bufnr(path)
+  local bufnr = require("replacer.util.buffer").exact(path)
   if bufnr ~= -1 and vim.api.nvim_buf_is_loaded(bufnr) then
     return vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), true
   end

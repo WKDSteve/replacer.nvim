@@ -12,20 +12,14 @@
 
 local notify = require("replacer.util.notify")
 
+local bufnr_exact = require("replacer.util.buffer").exact
+
 local M = {}
 
 ---@internal
 ---@return string
 local function checkpoints_dir()
   return vim.fn.stdpath("data") .. "/replacer/checkpoints"
-end
-
----@internal
---- Sanitize an absolute path into a safe, flat filename for the snapshot dir.
----@param path string
----@return string
-local function sanitize(path)
-  return (path:gsub("[/\\:]", "_"))
 end
 
 ---@internal
@@ -49,39 +43,34 @@ local function write_exact(path, content)
 end
 
 ---@internal
---- Find a loaded buffer by exact path. `vim.fn.bufnr()` treats a string
---- argument as a |file-pattern| (matched with 'magic'), not a literal path
---- -- `[`, `*`, `?`, `.` in `path` are regex operators there, and it also
---- substring-matches, so an unrelated buffer whose name merely contains
---- `path` could win. Walking the buffer list and comparing full names is
---- the literal equivalent.
+--- What the file would hold if it were written now, byte for byte. The file
+--- itself, unless a buffer has unsaved edits: those are included (consistent
+--- with dry-run), with the buffer's line endings, BOM and encoding.
 ---@param path string
----@return integer bufnr  # -1 if no loaded buffer has this exact name
-local function bufnr_exact(path)
-  for _, b in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_get_name(b) == path then
-      return b
-    end
-  end
-  return -1
-end
-
----@internal
---- Read a path's CURRENT content, preferring a loaded buffer over disk (so
---- the checkpoint reflects unsaved edits too, consistent with dry-run).
----@param path string
----@return string
+---@return string|nil  # nil when there is nothing to snapshot
 local function read_current(path)
   local bufnr = bufnr_exact(path)
-  if bufnr ~= -1 and vim.api.nvim_buf_is_loaded(bufnr) then
-    local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-    return table.concat(lines, "\n") .. "\n"
+  if bufnr ~= -1 and vim.api.nvim_buf_is_loaded(bufnr) and vim.bo[bufnr].modified then
+    local bo = vim.bo[bufnr]
+    local eol = ({ dos = "\r\n", mac = "\r" })[bo.fileformat] or "\n"
+    local content = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), eol)
+    if bo.endofline or bo.fixendofline then
+      content = content .. eol
+    end
+    if bo.bomb then
+      content = "\239\187\191" .. content
+    end
+    local enc = bo.fileencoding
+    if enc ~= "" and enc ~= "utf-8" then
+      content = vim.iconv(content, "utf-8", enc) or content
+    end
+    return content
   end
   local ok, fh = pcall(io.open, path, "rb")
   if not ok or not fh then
-    return ""
+    return nil
   end
-  local content = fh:read("*a") or ""
+  local content = fh:read("*a")
   fh:close()
   return content
 end
@@ -115,9 +104,12 @@ function M.create(items)
   end
 
   local manifest = {}
-  for _, path in ipairs(paths) do
-    local snap_name = sanitize(path)
-    if write_exact(dir .. "/" .. snap_name, read_current(path)) then
+  for i, path in ipairs(paths) do
+    -- Numbered, not named after the path: "foo/bar" and "foo_bar" gave the same
+    -- name, and undo then wrote one file's content into the other.
+    local snap_name = tostring(i)
+    local content = read_current(path)
+    if content and write_exact(dir .. "/" .. snap_name, content) then
       manifest[#manifest + 1] = { path = path, snapshot = snap_name }
     end
   end
@@ -180,7 +172,7 @@ function M.undo(id)
     -- SEC-33: this manifest is a persisted snapshot, not a value this run
     -- just produced -- validate before trusting it, same as any other
     -- checkpoint/cache file loaded back from disk. `entry.snapshot` is
-    -- always the flat, separator-free name `sanitize()` produces on create
+    -- always a flat, separator-free name on create
     -- (see above); a manifest crafted or corrupted since then could set it
     -- to a `../`-style traversal and read an arbitrary file as if it were
     -- this checkpoint's own snapshot, then have it written to `entry.path`
@@ -203,7 +195,7 @@ function M.undo(id)
       fh:close()
       if write_exact(entry.path, content) then
         restored = restored + 1
-        local bufnr = vim.fn.bufnr(entry.path)
+        local bufnr = bufnr_exact(entry.path)
         if bufnr ~= -1 and vim.api.nvim_buf_is_loaded(bufnr) then
           pcall(vim.api.nvim_buf_call, bufnr, function()
             vim.cmd("silent! edit!")

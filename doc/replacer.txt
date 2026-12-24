@@ -51,6 +51,8 @@ Replacer provides project-wide search-and-replace with:
   progress indicator specifically (see |replacer-progress|) stays optional
   on top of that — without lib.nvim, searches simply run without any
   indicator.
+• ui.nvim (https://github.com/WKDSteve/ui.nvim) — REQUIRED: the confirm
+  dialogs, the pickers for history and roots, and the prompts.
 
 ==============================================================================
 3. INSTALLATION                                       *replacer-installation*
@@ -60,7 +62,7 @@ With lazy.nvim: >lua
       "WKDSteve/replacer.nvim",
       name = "replacer.nvim",
       main = "replacer",
-      dependencies = { "WKDSteve/lib.nvim" }, -- required
+      dependencies = { "WKDSteve/lib.nvim", "WKDSteve/ui.nvim" }, -- both required
       opts = {
         engine = "telescope",  -- or "fzf"
         write_changes = true,
