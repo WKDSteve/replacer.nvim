@@ -41,6 +41,9 @@ local ALIASES = {
 ---Whole numbers >= 0.
 local WHOLE_NUMBERS = { "preview_context", "max_file_size", "history_max_entries" }
 
+---Picker tables whose defaults are a map.
+local PICKER_TABLES = { "fzf", "telescope" }
+
 ---Lists of non-empty strings.
 local STRING_LISTS = { "file_types", "globs", "exclude" }
 
@@ -82,8 +85,9 @@ end
 ---Rewrite the lenient spellings before the type check. Works on a private copy.
 ---@param opts table
 ---@param issues string[]
+---@param defaults table  what `opts` is merged over
 ---@return table
-local function normalize(opts, issues)
+local function normalize(opts, issues, defaults)
   for key, default in pairs(Defaults) do
     if type(default) == "boolean" and key ~= "tree" and opts[key] ~= nil then
       opts[key] = as_bool(opts[key])
@@ -153,6 +157,15 @@ local function normalize(opts, issues)
     end
   end
 
+  -- The merge replaces a map by a list, but `fzf = { "max-perf" }` (a fzf-lua profile) only adds
+  -- to the defaults.
+  for _, key in ipairs(PICKER_TABLES) do
+    local v = opts[key]
+    if type(v) == "table" and v[1] ~= nil then
+      opts[key] = vim.tbl_extend("keep", v, defaults[key])
+    end
+  end
+
   if type(opts.tree) == "table" then
     local key = opts.tree.key
     if key == nil or key == false or type(key) == "string" or type(key) == "table" then
@@ -175,7 +188,9 @@ local function new_store(defaults)
   return lib_config.new(defaults, {
     name = "replacer",
     schema = SCHEMA,
-    normalize = normalize,
+    normalize = function(opts, issues)
+      return normalize(opts, issues, defaults)
+    end,
   })
 end
 
