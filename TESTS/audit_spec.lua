@@ -389,5 +389,14 @@ it("--no-hidden: files in a hidden folder are hidden, too", function()
   eq(1, #require("replacer.rg").collect("foo", { tmp .. "/s/.cfg" }, cfg))
 end)
 
+it("apply: a replacement of several lines is written", function()
+  local path = write_file("t.txt", "a foo b foo c\nend\n")
+  local matches =
+    { hit(path, 1, 2, "foo", "a foo b foo c"), hit(path, 1, 8, "foo", "a foo b foo c") }
+  local _, spots = apply.apply_matches(matches, "foo", "x\ny", true, cfg_with())
+  eq(2, spots)
+  eq("a x\ny b x\ny c\nend\n", read_file(path))
+end)
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)
