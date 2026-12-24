@@ -504,7 +504,9 @@ it("export: git applies the patch to CRLF, BOM and unterminated files @spawn", f
   vim.cmd.cd(cwd)
   eq(true, ok)
   vim.fn.system({ "git", "-C", tmp, "init", "-q" })
-  local out = vim.fn.system({ "git", "-C", tmp, "apply", "plan.patch" })
+  -- with core.autocrlf (the default of Git for Windows) git writes line ends of its own
+  local out =
+    vim.fn.system({ "git", "-C", tmp, "-c", "core.autocrlf=false", "apply", "plan.patch" })
   eq({ 0, "" }, { vim.v.shell_error, out:gsub("[^\n]*warning[^\n]*\n", ""):match("error.*") or "" })
   for name, content in pairs(files) do
     eq(content[2], read_file(tmp .. "/" .. name), name)
