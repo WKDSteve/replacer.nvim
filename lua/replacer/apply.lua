@@ -336,11 +336,19 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
   if file_spots > 0 and vim.bo[bufnr].modified then
     if write_changes then
       require("replacer.hooks").run("before_write", { path = path, bufnr = bufnr }, cfg)
+      -- 'fixendofline' would add a final newline the file never had, as a change of its own
+      local fix_eol = vim.bo[bufnr].fixendofline
+      if not vim.bo[bufnr].endofline then
+        vim.bo[bufnr].fixendofline = false
+      end
       local ok_write = pcall(function()
         vim.api.nvim_buf_call(bufnr, function()
           vim.cmd("silent noautocmd write")
         end)
       end)
+      if vim.api.nvim_buf_is_valid(bufnr) then
+        vim.bo[bufnr].fixendofline = fix_eol
+      end
       require("replacer.hooks").run(
         "after_write",
         { path = path, bufnr = bufnr, ok = ok_write },
