@@ -350,5 +350,27 @@ it("ReplaceFNames: a link whose target is missing is not overwritten", function(
   eq("not-mounted/data", vim.uv.fs_readlink(new))
 end)
 
+it("ReplaceFNames: an open file can be saved under its new name", function()
+  local fnames = require("replacer.fnames")
+  write_file("r/dir_old/in.txt", "one\n")
+  local file = write_file("r/a_old.txt", "one\n")
+  local dirty = write_file("r/b_old.txt", "one\n")
+  for _, path in ipairs({ tmp .. "/r/dir_old/in.txt", dirty, file }) do
+    vim.cmd("silent edit " .. path)
+    vim.bo.bufhidden = "hide"
+  end
+  local dirty_buf = vim.fn.bufnr(dirty)
+  vim.api.nvim_buf_set_lines(dirty_buf, 0, -1, false, { "not saved yet" })
+  local _, errors = fnames.apply(fnames.collect("_old", "_new", tmp .. "/r", {}))
+  eq({}, errors)
+  for _, name in ipairs({ "/r/a_new.txt", "/r/dir_new/in.txt" }) do
+    vim.cmd("silent buffer " .. vim.fn.bufadd(tmp .. name))
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { "two" })
+    vim.cmd("silent write")
+    eq("two\n", read_file(tmp .. name))
+  end
+  eq({ "not saved yet" }, vim.api.nvim_buf_get_lines(dirty_buf, 0, -1, false))
+end)
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)
