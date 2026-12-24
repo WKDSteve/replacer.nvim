@@ -18,33 +18,50 @@ local M = {}
 -- IO helpers
 --------------------------------------------------------------------------------
 
+---@class RP_LineEnds
+---@field bom boolean
+---@field all_cr boolean         # every line ends in CRLF
+---@field cr table<integer, boolean>  # else: whether line n does
+---@field unterminated boolean   # no newline after the last line
+
 ---@internal
 --- Read a file's lines, preferring a loaded buffer's content when available
 --- (so a dry-run reflects unsaved edits just like the real apply path). The
 --- raw io.open fallback strips a leading BOM and trailing \r so the plan
 --- matches what the buffer-backed apply path would actually see/write.
+---
+--- `ends` is what a patch needs to name the lines as they are in the file.
 ---@param path string
----@return string[] lines, boolean ok
+---@return string[] lines, boolean ok, RP_LineEnds|nil ends
 local function read_lines(path)
   local bufnr = require("replacer.util.buffer").exact(path)
   if bufnr ~= -1 and vim.api.nvim_buf_is_loaded(bufnr) then
-    return vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), true
+    local bo = vim.bo[bufnr]
+    return vim.api.nvim_buf_get_lines(bufnr, 0, -1, false),
+      true,
+      { bom = bo.bomb, all_cr = bo.fileformat == "dos", cr = {}, unterminated = not bo.endofline }
   end
-  local ok, fh = pcall(io.open, path, "r")
+  local ok, fh = pcall(io.open, path, "rb")
   if not ok or not fh then
     return {}, false
   end
   local lines = {}
+  ---@type RP_LineEnds
+  local ends = { bom = false, all_cr = false, cr = {}, unterminated = false }
   local n = 0
   for line in fh:lines() do
     n = n + 1
     if n == 1 then
-      line = encoding.strip_bom(line)
+      local text = encoding.strip_bom(line)
+      ends.bom = text ~= line
+      line = text
     end
     lines[n] = encoding.strip_cr(line)
+    ends.cr[n] = lines[n] ~= line
   end
+  ends.unterminated = n > 0 and fh:seek("end", -1) ~= nil and fh:read(1) ~= "\n"
   fh:close()
-  return lines, true
+  return lines, true, ends
 end
 
 ---@internal
@@ -80,6 +97,7 @@ end
 ---@field spots integer
 ---@field skipped integer
 ---@field matches RP_Match[]
+---@field ends? RP_LineEnds  # BOM and line ends of the file; without it plain "\n"
 
 ---@class RP_PlanTotals
 ---@field files integer
@@ -107,7 +125,7 @@ function M.build_results(items, new_text, cfg, old_pattern)
     -- from "file could not be read" -- an unreadable file must not be
     -- folded into the generic "stale match" skip count with no trace of
     -- the real cause (permissions, a vanished file).
-    local old_lines, read_ok = read_lines(path)
+    local old_lines, read_ok, ends = read_lines(path)
     if not read_ok then
       totals.unreadable = totals.unreadable + 1
     end
@@ -124,6 +142,7 @@ function M.build_results(items, new_text, cfg, old_pattern)
         spots = spots,
         skipped = skipped,
         matches = path_matches,
+        ends = ends,
       }
     end
   end
@@ -153,14 +172,34 @@ local function text_diff(a, b)
   return fn(a, b, { result_type = "unified", ctxlen = 3 })
 end
 
+---@internal
+--- The lines as the text of the file: git compares line ends, BOM and a missing
+--- final newline as well.
+---@param lines string[]
+---@param ends RP_LineEnds|nil
+---@return string
+local function file_text(lines, ends)
+  if not ends then
+    return table.concat(lines, "\n") .. "\n"
+  end
+  local out = {}
+  for i, line in ipairs(lines) do
+    local eol = (ends.all_cr or ends.cr[i]) and "\r\n" or "\n"
+    -- a replacement of several lines is still one entry here
+    line = line:gsub("\r?\n", eol)
+    out[i] = line .. ((i == #lines and ends.unterminated) and "" or eol)
+  end
+  return (ends.bom and "\239\187\191" or "") .. table.concat(out)
+end
+
 --- Render a unified diff (git-applyable) for the plan.
 ---@param results RP_FileResult[]
 ---@return string
 function M.build_patch(results)
   local out = {} ---@type string[]
   for _, r in ipairs(results) do
-    local a = table.concat(r.old_lines, "\n") .. "\n"
-    local b = table.concat(r.new_lines, "\n") .. "\n"
+    local a = file_text(r.old_lines, r.ends)
+    local b = file_text(r.new_lines, r.ends)
     local hunks = text_diff(a, b)
     if type(hunks) == "string" and hunks ~= "" then
       local rel = vim.fn.fnamemodify(r.path, ":.")
@@ -168,6 +207,10 @@ function M.build_patch(results)
       -- (elsewhere a backslash is part of a file name and stays)
       if IS_WIN then
         rel = rel:gsub("\\", "/")
+      end
+      -- a name with a blank is closed with a tab, as git writes it
+      if rel:find(" ", 1, true) then
+        rel = rel .. "\t"
       end
       out[#out + 1] = "--- a/" .. rel
       out[#out + 1] = "+++ b/" .. rel

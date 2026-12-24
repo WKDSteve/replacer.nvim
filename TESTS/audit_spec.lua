@@ -398,5 +398,36 @@ it("apply: a replacement of several lines is written", function()
   eq("a x\ny b x\ny c\nend\n", read_file(path))
 end)
 
+it("export: git applies the patch to CRLF, BOM and unterminated files @spawn", function()
+  if vim.fn.executable("git") == 0 then
+    print("n/a  export: git apply (git not found)")
+    return
+  end
+  local export = require("replacer.export")
+  local files = {
+    ["crlf.txt"] = { "\239\187\191one\r\nfoo\r\nend\r\n", "\239\187\191one\r\nbar\r\nend\r\n" },
+    ["mixed.txt"] = { "one\r\nfoo\nend\r\n", "one\r\nbar\nend\r\n" },
+    ["open crlf.txt"] = { "one\r\nfoo\r\nend", "one\r\nbar\r\nend" },
+    ["with blank.txt"] = { "one\nfoo\nend", "one\nbar\nend" },
+  }
+  local matches = {}
+  for name, content in pairs(files) do
+    matches[#matches + 1] = hit(write_file(name, content[1]), 2, 0, "foo")
+  end
+  vim.cmd("silent edit " .. vim.fn.fnameescape(tmp .. "/open crlf.txt"))
+  local cwd = vim.fn.getcwd()
+  vim.cmd.cd(tmp)
+  local results = export.build_results(matches, "bar", cfg_with(), "foo")
+  local ok = export.write_export(tmp .. "/plan.patch", results, "bar")
+  vim.cmd.cd(cwd)
+  eq(true, ok)
+  vim.fn.system({ "git", "-C", tmp, "init", "-q" })
+  local out = vim.fn.system({ "git", "-C", tmp, "apply", "plan.patch" })
+  eq({ 0, "" }, { vim.v.shell_error, out:gsub("[^\n]*warning[^\n]*\n", ""):match("error.*") or "" })
+  for name, content in pairs(files) do
+    eq(content[2], read_file(tmp .. "/" .. name), name)
+  end
+end)
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)
