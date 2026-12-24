@@ -165,7 +165,15 @@ do
   vim.fn.bufload(bufnr)
   local line = "ä foo = foo + foobar"
   vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { line })
-  local uri = vim.uri_from_bufnr(bufnr)
+  local uri = require("lib.nvim.uri").from_buf(bufnr)
+  -- Neovim 0.13 has `vim.uri` and reports a call of `vim.uri_from_bufnr` as deprecated.
+  local uri_from_bufnr, uri_ns = vim.uri_from_bufnr, rawget(vim, "uri")
+  local old_calls = 0
+  vim.uri = uri_ns or { from_buf = uri_from_bufnr, to_buf = vim.uri_to_bufnr }
+  vim.uri_from_bufnr = function(...)
+    old_calls = old_calls + 1
+    return uri_from_bufnr(...)
+  end
   local asked = {}
   local late
   local client = {
@@ -206,6 +214,8 @@ do
   local items =
     { match(path, 3, "foo", line), match(path, 9, "foo", line), match(path, 15, "foo", line) }
   local renamed, fallback = lsp_rename.try_rename_batch(items, "foox", 100)
+  vim.uri, vim.uri_from_bufnr = uri_ns, uri_from_bufnr
+  check("lsp: the URI comes from vim.uri where Neovim has it", old_calls == 0, old_calls)
   local got = vim.api.nvim_buf_get_lines(bufnr, 0, 1, false)[1]
   check("lsp: a symbol with two matches is renamed once", got == "ä foox = foox + foobar", got)
   check(

@@ -26,7 +26,7 @@ return {
       end
 
       local function rename(params)
-        local buf = vim.uri_to_bufnr(params.textDocument.uri)
+        local buf = require("lib.nvim.uri").to_buf(params.textDocument.uri)
         local line = vim.api.nvim_buf_get_lines(buf, params.position.line, params.position.line + 1, false)[1]
         local at = vim.str_byteindex(line, "utf-16", params.position.character)
         local word = line:sub(at + 1):match("^[%w_]+")
@@ -44,7 +44,7 @@ return {
               }
             end
           end
-          if #edits > 0 then changes[vim.uri_from_fname(_G.root .. "/" .. rel)] = edits end
+          if #edits > 0 then changes[require("lib.nvim.uri").from_fname(_G.root .. "/" .. rel)] = edits end
         end
         return { changes = changes }
       end

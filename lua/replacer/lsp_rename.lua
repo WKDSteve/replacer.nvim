@@ -130,7 +130,7 @@ local function request_edit(match, new_text, on_edit)
     return on_edit(nil)
   end
 
-  local uri = vim.uri_from_bufnr(bufnr)
+  local uri = require("lib.nvim.uri").from_buf(bufnr)
   local character = server_column(line, match.col0, client.offset_encoding or "utf-16")
   local params = {
     textDocument = { uri = uri },
