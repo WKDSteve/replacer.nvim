@@ -4,11 +4,14 @@
 -- reported skip where it is not installed (CI), so no `feature`. The preview's own keys are in replace-fzf-keys.
 -- A key goes in only once the preview is drawn: fzf-lua says so in a message when the picker closes under a preview
 -- that is still starting, and that message would hold the editor at a prompt.
+-- fzf's counter comes before its rows, so what a row shows is waited for as well. The waits are long because fzf may get
+-- no time for many seconds on a machine at full load. Which row fzf's pointer is on is read from the marks (`*`, set by
+-- replacer): fzf draws the pointer as `>` or as a bar on every row.
 return {
   id = "replacer.replace-fzf",
   title = "replacer.nvim: :Replace in the real fzf-lua picker: list, preview, query and every key",
   sizes = { { rows = 40, cols = 130 } },
-  limits = { wait = 20000 },
+  limits = { wait = 60000 },
   requires = {
     {
       lua = [[dofile("TESTS/sheets/_plugins.lua").has("fzf-lua") and vim.fn.executable("fzf") == 1]],
@@ -35,11 +38,11 @@ return {
       note = "fzf is drawn, its counter names five matches",
     },
     {
-      expect = [[_G.rows_with("a.txt:2:1:") == 1 and _G.rows_with("a.txt:3:1:") == 1 and _G.rows_with("c.txt:2:1:") == 1]],
+      wait = [[_G.rows_with("a.txt:2:1:") == 1 and _G.rows_with("a.txt:3:1:") == 1 and _G.rows_with("c.txt:2:1:") == 1]],
       note = "a row per match, with file, line and column",
     },
     {
-      expect = [[_G.rows_with(": ü foo zucchini foo") == 2]],
+      wait = [[_G.rows_with(": ü foo zucchini foo") == 2]],
       note = "two rows for the line that holds two",
     },
     { expect = [[_G.rows_with("ID") == 0]], note = "the key of a row is not shown" },
@@ -84,7 +87,7 @@ return {
       note = "the match behind the ü is marked",
     },
     {
-      expect = [[vim.fn.screenattr(6, 68) ~= vim.fn.screenattr(6, 64) and vim.fn.screenattr(6, 67) == vim.fn.screenattr(6, 68)]],
+      wait = [[vim.fn.screenattr(6, 68) ~= vim.fn.screenattr(6, 64) and vim.fn.screenattr(6, 67) == vim.fn.screenattr(6, 68)]],
       note = "the word typed into fzf is not, nor the space after the match",
     },
     { input = "<Tab><Tab>", note = "mark both matches of one line" },
@@ -134,13 +137,13 @@ return {
     { wait = [[_G.rows_with("2/5 (0)") == 1 and _G.rows_with("1 ü foo") == 1]] },
     { input = "<C-t>" },
     {
-      wait = [[_G.rows_with("2/5 (1)") == 1 and _G.rows_with("> b.txt:1:17:") == 1]],
-      note = "<C-t> marks and moves down",
+      wait = [[_G.rows_with("2/5 (1)") == 1 and _G.rows_with("*b.txt:1:4:") == 1]],
+      note = "<C-t> marks the first row",
     },
     { input = "<C-o>" },
     {
-      wait = [[_G.rows_with("2/5 (2)") == 1 and _G.rows_with("b.txt:1:17:") == 1]],
-      note = "<C-o> marks and moves up",
+      wait = [[_G.rows_with("2/5 (2)") == 1 and _G.rows_with("*b.txt:1:17:") == 1]],
+      note = "<C-o> marks the second: <C-t> had moved down",
     },
     { input = "<CR>" },
     {
