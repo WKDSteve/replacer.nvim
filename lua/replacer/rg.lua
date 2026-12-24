@@ -109,7 +109,8 @@ local function build_rg_args(old, roots, cfg)
   end
   if cfg.safe_mode and cfg.max_file_size and cfg.max_file_size > 0 then
     args[#args + 1] = "--max-filesize"
-    args[#args + 1] = tostring(cfg.max_file_size)
+    -- digits only: `tostring` writes a huge limit as 9.007199254741e+15, which rg refuses
+    args[#args + 1] = string.format("%.0f", cfg.max_file_size)
   end
 
   -- Filters
