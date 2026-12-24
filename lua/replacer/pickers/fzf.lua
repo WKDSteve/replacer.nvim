@@ -231,10 +231,11 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
       ["--delimiter"] = "\t",
       ["--no-mouse"] = true,
       ["--marker"] = "*",
-      -- fzf's own default already toggles on tab/shift-tab; this bind is a
-      -- no-op in that common case and only matters when the keys are remapped.
-      ["--bind"] = string.format("%s:toggle+down,%s:toggle+up", key_next, key_prev),
     },
+    -- Not `fzf_opts["--bind"]`: fzf-lua builds that option from `keymap.fzf` and
+    -- drops whatever stands there. fzf itself already toggles on tab/shift-tab, so
+    -- this only matters when the keys are remapped.
+    keymap = { fzf = { [key_next] = "toggle+down", [key_prev] = "toggle+up" } },
     actions = actions,
   }
   local opts = vim.tbl_deep_extend("force", base, cfg.fzf or {})
