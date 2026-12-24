@@ -1,6 +1,6 @@
 ---@module 'replacer.pickers.fzf'
 --- fzf-lua picker using the official builtin previewer:
----  - Pass buffer_or_file ctor + grep hints so previewer highlights FULL span.
+---  - A subclass of buffer_or_file names the span of the match, so the previewer highlights all of it.
 ---
 --- Keys:
 ---  - <CR>                        apply multi if present, else single (fixed, fzf's own default)
@@ -37,7 +37,7 @@ end
 ---@param old string
 ---@param items RP_Match[]
 ---@param new_text string
----@param cfg RP_Config            -- expects: literal, write_changes, fzf?, _last_query?
+---@param cfg RP_Config            -- expects: write_changes, fzf?
 ---@param apply_func fun(items: RP_Match[], new_text: string, write_changes: boolean, on_result?: fun(files: integer, spots: integer))
 ---@param rstate? { original?: RP_Match[], handle?: table|false, on_close?: fun() }  session state, threaded across reopens (on_close: see pickers.common "Session end signal")
 local function run(old, items, new_text, cfg, apply_func, rstate)
@@ -67,8 +67,6 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
     return base_title .. "> "
   end
 
-  local last_query = tostring(old or "")
-
   -- Build candidates in "file:line:col: text\tIDxx"
   local source, idmap = {}, {}
   for i = 1, #items do
@@ -80,29 +78,37 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
     idmap[hidden] = it
   end
 
-  -- Official previewer ctor (do NOT call it; pass the ctor function)
+  -- The official previewer, told where the match ends. By itself it marks what
+  -- was typed into fzf, or one character. OPTIONAL: without it (another fzf-lua)
+  -- the picker still works, fzf-lua then picks its own previewer.
   local ctor
   do
     local ok_prev, Previewer = pcall(require, "fzf-lua.previewer")
-    if ok_prev and Previewer and Previewer.builtin and Previewer.builtin.buffer_or_file then
-      ctor = Previewer.builtin.buffer_or_file
+    local official = ok_prev
+      and type(Previewer) == "table"
+      and Previewer.builtin
+      and Previewer.builtin.buffer_or_file
+    if official then
+      pcall(vim.api.nvim_set_hl, 0, "ReplacerTarget", { link = "Search" })
+      ctor = function()
+        local base = official()
+        local spanned = base:extend()
+        function spanned:parse_entry(entry_str, ...)
+          local entry = base.parse_entry(self, entry_str, ...)
+          local id = type(entry_str) == "string" and entry_str:match("\t(ID%d+)$")
+          local it = id and idmap[id]
+          if it and type(entry) == "table" then
+            -- a match across lines is marked up to the end of its first one
+            local first = it.old:match("^[^\n]*")
+            entry.end_line = it.lnum
+            entry.end_col = it.col0 + 1 + #first
+            entry.hlgroup = "ReplacerTarget"
+          end
+          return entry
+        end
+        return spanned
+      end
     end
-  end
-
-  -- Grep provider + last_query so previewer can highlight full span.
-  -- OPTIONAL enhancement: if the provider is unavailable the picker still works,
-  -- only the full-span preview highlight is skipped. Hence the failure is ignored
-  -- on purpose (not a swallowed error).
-  local grep_fn
-  local ok_grep = pcall(function()
-    grep_fn = require("fzf-lua.providers.grep").grep
-  end)
-  if not ok_grep then
-    grep_fn = nil
-  end
-  local ok_utils, utils = pcall(require, "fzf-lua.utils")
-  if ok_utils and utils and (cfg.literal ~= false) then
-    last_query = utils.rg_escape(last_query)
   end
 
   local keys = (cfg.keymaps or {}) --[[@as RP_Keymaps]]
@@ -299,11 +305,8 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
     end
   end
 
-  -- Wire official previewer + grep hints (full-span highlight)
-  if ctor and grep_fn and last_query ~= "" then
+  if ctor then
     opts.previewer = { _ctor = ctor }
-    opts.__ACT_TO = grep_fn
-    opts._last_query = last_query
   end
 
   fzf.fzf_exec(source, opts)
