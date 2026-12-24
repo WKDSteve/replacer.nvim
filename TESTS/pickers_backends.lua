@@ -272,7 +272,12 @@ do
 
   local items = { { id = 1, path = tmp .. "/a.txt", lnum = 1, col0 = 0, old = "x", line = "x" } }
   local cfg = {
-    keymaps = { apply_all = "<M-a>", replace_and_reopen = "<CR>" },
+    keymaps = {
+      apply_all = "<M-a>",
+      replace_and_reopen = "<CR>",
+      toggle_select = "<C-t>",
+      toggle_select_prev = "<C-o>",
+    },
     write_changes = true,
     fzf = { winopts = { preview = { hidden = true } } },
   }
@@ -283,6 +288,13 @@ do
   check(
     "to_fzf_key: bare <CR> hits the 'cr' -> 'enter' special case, not the generic gsub",
     call.opts.actions["enter"] ~= nil
+  )
+  -- fzf-lua builds `--bind` from `keymap.fzf` and overwrites `fzf_opts["--bind"]`
+  local fzf_keys = (call.opts.keymap or {}).fzf or {}
+  check(
+    "fzf.run: remapped selection keys reach fzf through keymap.fzf",
+    fzf_keys["ctrl-t"] == "toggle+down" and fzf_keys["ctrl-o"] == "toggle+up",
+    vim.inspect(call.opts.keymap)
   )
   check(
     "fzf.run: cfg.fzf.winopts.preview.hidden overrides the default (stays true)",
