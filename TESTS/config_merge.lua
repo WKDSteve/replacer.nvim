@@ -406,6 +406,16 @@ do
   config.setup({})
 end
 
+do
+  -- math.huge means no limit, as it did before the schema
+  config.setup({ max_file_size = math.huge, history_max_entries = math.huge })
+  local c = config.get()
+  check("math.huge: max_file_size stays unlimited", c.max_file_size >= 2 ^ 53, c.max_file_size)
+  check("math.huge: history_max_entries stays unlimited", c.history_max_entries >= 2 ^ 53)
+  check("math.huge: no issue", #config.issues() == 0)
+  config.setup({})
+end
+
 print(string.format("\n=== %d passed, %d failed ===", pass, fail))
 if fail > 0 then
   vim.cmd("cquit 1")
