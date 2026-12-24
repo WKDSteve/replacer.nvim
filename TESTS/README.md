@@ -116,7 +116,7 @@ See `.github/workflows/ci.yml` for the CI call.
   `alt-x`/`enter` key-notation translator. Only the one call each adapter
   makes into the real rendering UI (`fzf.fzf_exec`/`picker:find()`) is
   replaced with a capture stub; everything upstream of it is this plugin's
-  own logic, not the backend's.
+  own logic, not the backend's. The real pickers are in the sheets below.
 
 - `usrcmd_option_help.lua` — the option cheatsheet (composer's help float) of
   `:Replace`/`:Replacer`/`:Surround`/`:Wrap`: `composer.help.undocumented()`
@@ -145,22 +145,30 @@ See `.github/workflows/ci.yml` for the CI call.
   offsets, and two of its checks had been failing for a long time.
 - `tree_drive.lua` — replacer.nvim in the real own tree of filetree.nvim, on
   that plugin's bench `TESTS/native_drive.lua`: the action on its key and in
-  the context menu, on a file and a folder, and a question given up. Not in
-  the suite: filetree.nvim is no dependency of replacer.nvim. Run
+  the context menu, on a file and a folder, and a question given up. The
+  replacement itself is a recorder there; `sheets/replace-tree-real.sheet.lua`
+  does the same with real keys up to the written files, so this script is only
+  a quick look at the hand-over. Run
   `FILETREE_NVIM_DIR=<checkout> nvim --clean --headless -u NONE -l TESTS/tree_drive.lua`.
+
+## Sheets that need a plugin this repository does not depend on
+
+`TESTS/sheets/*.sheet.lua` run through `sheets_spec.lua`, a child editor each.
+These drive the real plugin and are a reported skip without it (CI has none);
+`sheets/_plugins.lua` looks in `$<NAME>_DIR`, `.deps/`, beside the checkout and
+where lazy.nvim installs.
+
+- `replace-telescope` / `replace-fzf` — the picker as it is drawn: rows,
+  preview with the match marked, the query, and every key up to the files.
+  Needs telescope.nvim and plenary.nvim, or fzf-lua and fzf.
+- `replace-tree-real` — the tree action, on the key and in the context menu:
+  only the matches of the node, one `rg` per run, and the editor takes keys
+  while it runs. Needs filetree.nvim and telescope.nvim.
+
+`replace-lsp` needs nothing: its language server runs inside the editor.
 
 ## Deliberately excluded from any suite
 
-- The actual rendering call inside `pickers/fzf.lua` (`fzf.fzf_exec`) and
-  `pickers/telescope.lua` (`picker:find()`'s real floating window / keypress
-  loop) — a live picker UI genuinely rendering is the one part of those two
-  files `pickers_backends.lua` does not (and should not) exercise. Everything
-  else in both `run()` functions is covered there; see that suite's entry
-  above. (An earlier round excluded both files outright on the premise that
-  they "hard-require an actual picker backend... neither of which is a CI
-  sibling checkout" — true of the literal `require`, but that require only
-  needs *something* in `package.loaded`, which doesn't need a real plugin
-  checkout, in CI or anywhere else.)
 - `@types`/`types/*.lua` — pure `---@meta` annotations, no runtime code.
 - `pickers/utils.lua`'s `setup_highlight_groups`/`ansi_snippets` — not a
   backend-availability exclusion: as of this audit neither function has any

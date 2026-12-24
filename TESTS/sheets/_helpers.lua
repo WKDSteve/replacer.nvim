@@ -101,3 +101,50 @@ function _G.screen_has(text)
   end
   return false
 end
+
+---The project the picker sheets work on: five matches in three files, one line with two of them.
+function _G.picker_project()
+  _G.sandbox()
+  _G.put("a.txt", "one\nfoo quince\nfoo walnut\n")
+  _G.put("b.txt", "ü foo zucchini foo\nx\n")
+  _G.put("c.txt", "last\nfoo kumquat\n")
+end
+
+---The files of `picker_project` as one string, the lines joined with "/" and the files with "|".
+---@return string
+function _G.files()
+  local out = {}
+  for _, rel in ipairs({ "a.txt", "b.txt", "c.txt" }) do
+    out[#out + 1] = (_G.get(rel):gsub("\n$", ""):gsub("\n", "/"))
+  end
+  return table.concat(out, "|")
+end
+
+---How many rows of the drawn screen hold `text` (plain).
+---@param text string
+---@return integer
+function _G.rows_with(text)
+  vim.cmd.redraw()
+  local n = 0
+  for row = 1, vim.o.lines do
+    local cells = {}
+    for col = 1, vim.o.columns do
+      cells[col] = vim.fn.screenstring(row, col)
+    end
+    if table.concat(cells):find(text, 1, true) then
+      n = n + 1
+    end
+  end
+  return n
+end
+
+---Whether a floating window is open.
+---@return boolean
+function _G.floating()
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.api.nvim_win_get_config(win).relative ~= "" then
+      return true
+    end
+  end
+  return false
+end
