@@ -197,7 +197,12 @@ function M.run(request, new_text, scope, all)
 
   -- 1) Resolve scope (fall back to configured default when none was given).
   local scope_tok = (request.scope ~= "" and request.scope) or cfg.default_scope or "%"
-  local roots, single_file = cmd_mod.resolve_scope(scope_tok)
+  local roots, single_file
+  if request.resolved then
+    roots, single_file = request.resolved.roots, request.resolved.single_file
+  else
+    roots, single_file = cmd_mod.resolve_scope(scope_tok)
+  end
   if not roots or #roots == 0 then
     finish("no_scope")
     return -- resolve_scope already notified on edge cases

@@ -334,11 +334,34 @@ local function handle(run_fun, opts, range)
   end
 
   if delim == nil then
-    -- Prompt asynchronously; :Surround word  → ask what to wrap with.
+    -- Prompt asynchronously; :Surround word  → ask what to wrap with. The prompt
+    -- stays open while another window is entered: what the scope and the lines
+    -- are is settled now, not from the buffer that is current with the answer.
+    local buf = vim.api.nvim_get_current_buf()
+    local name = vim.api.nvim_buf_get_name(buf)
+    local tick = vim.api.nvim_buf_get_changedtick(buf)
+    local roots, single_file =
+      command.resolve_scope(scope ~= "" and scope or cfg.default_scope or "%")
+    if #roots == 0 then
+      return -- resolve_scope has said why
+    end
+    req.resolved = { roots = roots, single_file = single_file }
+    local in_buffer = single_file and roots[1] == name
     require("ui.kit").input({
       title = messages.fmt(cfg, "surround_prompt"),
       on_submit = function(input)
-        finish(input and vim.trim(input) or nil)
+        local d = input and vim.trim(input) or ""
+        if d ~= "" and in_buffer then
+          if not vim.api.nvim_buf_is_loaded(buf) or vim.api.nvim_buf_get_name(buf) ~= name then
+            notify.warn(messages.fmt(cfg, "surround_file_gone", d))
+            return
+          end
+          if line_range and vim.api.nvim_buf_get_changedtick(buf) ~= tick then
+            notify.warn(messages.fmt(cfg, "surround_range_changed", d))
+            return
+          end
+        end
+        finish(d)
       end,
       on_cancel = function()
         finish(nil)

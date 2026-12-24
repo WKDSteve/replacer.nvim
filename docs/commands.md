@@ -107,6 +107,10 @@ producing `****test****`. `--nested` forces another layer.
 :Surround word ** --nested       " wrap even already-**bold** matches
 ```
 
+The prompt is about the buffer and the lines it was opened for, also when
+another window was entered before it is answered. Closed, renamed or (with a
+range) changed by then: nothing is replaced, and a message says so.
+
 A **charwise** range on a **single line** narrows to the columns of the
 selection; a linewise or multi-line range keeps the whole-line behaviour.
 
