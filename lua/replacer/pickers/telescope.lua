@@ -144,8 +144,18 @@ local function run(items, new_text, cfg, apply_func, rstate)
         })
       end
 
+      -- The entry selected in THIS picker, nil until its results are listed.
+      -- Not action_state.get_selected_entry(): that is one global for all
+      -- pickers and still names the previous picker's entry until this one
+      -- has selected its own, so a quick key would apply a match of the last
+      -- :Replace, in a file this one never searched.
+      local function selected_entry()
+        local picker = action_state.get_current_picker(prompt_bufnr)
+        return picker and picker:get_selection()
+      end
+
       local function apply_selected_or_one()
-        local sel = action_state.get_selected_entry()
+        local sel = selected_entry()
         if not sel then
           return
         end
@@ -232,7 +242,7 @@ local function run(items, new_text, cfg, apply_func, rstate)
       -- with the rest. A modifier key by design (see config default) so it
       -- never swallows a character typed into the live query line.
       local function do_reopen()
-        local sel = action_state.get_selected_entry()
+        local sel = selected_entry()
         if not sel or not sel.value then
           return
         end
