@@ -111,5 +111,34 @@ it("apply: unsaved edits of a file in which nothing was replaced are not written
   eq(true, vim.bo.modified)
 end)
 
+it("apply: a file another program changed keeps that change", function()
+  local path = write_file("b.txt", "one\nfoo\n")
+  vim.cmd("silent edit " .. path)
+  vim.cmd("silent enew")
+  write_file("b.txt", "one\nfoo\nadded by another program\n")
+  -- a later time stamp, without waiting for one
+  local later = os.time() + 10
+  vim.uv.fs_utime(path, later, later)
+  local confirm_write = vim.api.nvim_buf_call
+  vim.api.nvim_buf_call = function(buf, fn)
+    -- answer the question of `:write` with yes, as someone who wants the replacement would
+    local cmd = vim.cmd
+    vim.cmd = setmetatable({}, {
+      __index = cmd,
+      __call = function(_, c)
+        return cmd((tostring(c):gsub("write$", "write!")))
+      end,
+    })
+    local ok, err = pcall(confirm_write, buf, fn)
+    vim.cmd = cmd
+    assert(ok, err)
+  end
+  local ok, err =
+    pcall(apply.apply_matches, { hit(path, 2, 0, "foo") }, "foo", "bar", true, cfg_with())
+  vim.api.nvim_buf_call = confirm_write
+  assert(ok, err)
+  eq("one\nbar\nadded by another program\n", read_file(path))
+end)
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)
