@@ -339,5 +339,16 @@ it("history: a run is repeated with its flags, filters and line range", function
   eq(request.line_range, again.line_range)
 end)
 
+it("ReplaceFNames: a link whose target is missing is not overwritten", function()
+  local fnames = require("replacer.fnames")
+  local old, new = write_file("q/old.txt", "x"), tmp .. "/q/new.txt"
+  if not vim.uv.fs_symlink("not-mounted/data", new) then
+    return -- no right to make links (Windows)
+  end
+  local renamed, errors = fnames.apply({ { old_path = old, new_path = new, is_dir = false } })
+  eq({ 0, 1 }, { renamed, #errors })
+  eq("not-mounted/data", vim.uv.fs_readlink(new))
+end)
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)
