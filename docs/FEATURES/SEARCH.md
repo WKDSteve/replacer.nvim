@@ -64,8 +64,8 @@ style: `foo→bar`, `Foo→Bar`, `FOO→BAR`, `fooBar→bazQux`, `FooBar→BazQu
 
 ## Whole-word and code-only matching
 
-`--word` restricts matches to whole-word boundaries (no word byte
-immediately before/after). `--code-only` skips matches that fall inside a
+`--word` restricts matches to whole-word boundaries (no letter, digit or
+underscore immediately before/after). `--code-only` skips matches that fall inside a
 string/comment Tree-sitter node, best-effort with a fallback to keeping
 everything when no parser is available for the file's language.
 

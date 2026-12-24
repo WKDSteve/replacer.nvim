@@ -28,8 +28,8 @@ return {
   -- When true, re-case the replacement to match each match's own case style:
   -- foo->bar, Foo->Bar, FOO->BAR, fooBar->bazQux, FooBar->BazQux.
   case_preserve = false,
-  -- When true, only whole-word matches are kept (the byte before/after the
-  -- match must not be a word byte: letter/digit/underscore).
+  -- When true, only whole-word matches are kept (the character before/after
+  -- the match must not be a letter/digit/underscore).
   word_boundary = false,
   -- When true, matches falling inside a string/comment Tree-sitter node are
   -- skipped (best-effort; falls back to keeping everything when no parser

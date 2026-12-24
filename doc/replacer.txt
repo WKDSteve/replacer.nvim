@@ -539,7 +539,7 @@ word_boundary~
     Type: boolean
     Default: false
 
-    When true, only whole-word matches are kept: the byte immediately
+    When true, only whole-word matches are kept: the character
     before and after the match must not be a letter/digit/underscore.
 
                                                 *replacer-config-code_only*
