@@ -340,6 +340,22 @@ local function with_full_disk(body)
   assert(ok, err)
 end
 
+it("checkpoint: before the first one the list is empty and nothing is said", function()
+  local checkpoint = require("replacer.checkpoint")
+  local stdpath = vim.fn.stdpath
+  vim.fn.stdpath = function()
+    return tmp .. "/no-data"
+  end
+  vim.cmd("messages clear")
+  local ran, err = pcall(function()
+    eq({}, checkpoint.list())
+    eq({ 0, "no checkpoints found" }, { checkpoint.undo() })
+    eq("", vim.api.nvim_exec2("messages", { output = true }).output, ":messages")
+  end)
+  vim.fn.stdpath = stdpath
+  assert(ran, err)
+end)
+
 it("checkpoint: a snapshot cut off by a full disk is no checkpoint", function()
   local checkpoint = require("replacer.checkpoint")
   local path = write_file("j.txt", ("foo %s\n"):format(("x"):rep(100)))
