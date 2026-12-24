@@ -478,18 +478,36 @@ local function apply_line_range(items, cfg)
 end
 
 ---@internal
---- True when a byte is a "word" byte (letter/digit/underscore) — an ASCII
---- approximation of `\w`, matching what ripgrep's own `-w` treats as a word
---- character closely enough for boundary detection purposes.
----@param byte string|nil  # a single character, or nil (out of bounds)
+--- True when `char` (one whole character, or nil at the line's end) belongs to a
+--- word: a letter, a digit or an underscore, in any script, as for ripgrep's `-w`.
+---@param char string|nil
 ---@return boolean
-local function is_word_byte(byte)
-  return byte ~= nil and byte:match("[%w_]") ~= nil
+local function is_word_char(char)
+  if char == nil or char == "" then
+    return false
+  end
+  if #char == 1 then
+    return char:match("[%w_]") ~= nil
+  end
+  local class = vim.fn.charclass(char)
+  return class >= 2 and class ~= 3 -- 3: emoji
 end
 
 ---@internal
---- Restrict items to whole-word matches: the byte immediately before the
---- match and the byte immediately after it (if any) must NOT be word bytes.
+--- The character that ends right before byte `col0` of `line`, and the one that
+--- starts at byte `stop0`.
+---@param line string
+---@param col0 integer
+---@param stop0 integer
+---@return string|nil before, string|nil after
+local function neighbours(line, col0, stop0)
+  return line:sub(1, col0):match("[%z\1-\127\192-\255][\128-\191]*$"),
+    line:sub(stop0 + 1):match("^[%z\1-\127\192-\255][\128-\191]*")
+end
+
+---@internal
+--- Restrict items to whole-word matches: the character immediately before the
+--- match and the one immediately after it (if any) must NOT belong to a word.
 --- A no-op unless cfg.word_boundary is set.
 ---@param items RP_Match[]
 ---@param cfg RP_RG_Config
@@ -501,14 +519,8 @@ local function apply_word_boundary(items, cfg)
   local out, n = {}, 0
   for _, it in ipairs(items) do
     local line = it.line or ""
-    local mlen = #(it.old or "")
-    local before = it.col0 > 0 and line:sub(it.col0, it.col0) or nil
-    ---@type string|nil
-    local after = line:sub(it.col0 + mlen + 1, it.col0 + mlen + 1)
-    if after == "" then
-      after = nil
-    end
-    if not is_word_byte(before) and not is_word_byte(after) then
+    local before, after = neighbours(line, it.col0, it.col0 + #(it.old or ""))
+    if not is_word_char(before) and not is_word_char(after) then
       n = n + 1
       out[n] = it
     end

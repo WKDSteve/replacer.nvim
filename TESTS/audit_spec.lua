@@ -211,5 +211,14 @@ it("run: an empty search text changes nothing", function()
   eq("error", ended and ended.reason)
 end)
 
+it("--word: a letter outside ASCII is part of the word", function()
+  local path = write_file("h.txt", "über ber „ber“ Oberö ber_x 🎉ber\n")
+  local cfg = cfg_with({ word_boundary = true, search_engine = "vimgrep" })
+  local cols = vim.tbl_map(function(m)
+    return m.col0
+  end, require("replacer.rg").collect("ber", { path }, cfg))
+  eq({ 6, 13, 37 }, cols)
+end)
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)
