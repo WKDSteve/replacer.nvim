@@ -93,21 +93,17 @@ local function safe_string_list(v)
   return out
 end
 
---- Load a saved preset as a runnable RP_Request.
+--- Turn a stored entry (a preset or a history entry) into a runnable RP_Request.
 ---
---- SEC-33: every field from the decoded preset is re-validated before it
+--- SEC-33: every field from the decoded entry is re-validated before it
 --- reaches the replace pipeline -- a numeric/table `old`/`new`, a non-table
 --- `filters`, or a non-table `overrides.changed_only` must be rejected
 --- cleanly here instead of throwing deep inside init.lua/rg.lua/gitfiles.lua.
----@param name string
----@return RP_Request|nil req, string|nil err  # err is set only when the preset exists but is malformed
-function M.as_request(name)
-  local p = M.load()[name]
-  if p == nil then
-    return nil, nil
-  end
+---@param p any
+---@return RP_Request|nil req  # nil when the entry is malformed
+function M.request_from(p)
   if type(p) ~= "table" or type(p.old) ~= "string" or type(p.new) ~= "string" then
-    return nil, string.format("preset '%s' is corrupt (old/new must be strings)", name)
+    return nil
   end
 
   local overrides = (type(p.overrides) == "table") and vim.deepcopy(p.overrides) or {}
@@ -121,7 +117,7 @@ function M.as_request(name)
   local filters = (type(p.filters) == "table") and p.filters or {}
 
   ---@type RP_Request
-  local req = {
+  return {
     old = p.old,
     new = p.new,
     scope = (type(p.scope) == "string") and p.scope or "",
@@ -136,6 +132,20 @@ function M.as_request(name)
       exclude = safe_string_list(filters.exclude),
     },
   }
+end
+
+--- Load a saved preset as a runnable RP_Request, see `M.request_from`.
+---@param name string
+---@return RP_Request|nil req, string|nil err  # err is set only when the preset exists but is malformed
+function M.as_request(name)
+  local p = M.load()[name]
+  if p == nil then
+    return nil, nil
+  end
+  local req = M.request_from(p)
+  if not req then
+    return nil, string.format("preset '%s' is corrupt (old/new must be strings)", name)
+  end
   return req, nil
 end
 

@@ -308,5 +308,36 @@ it("checkpoint: of several in one second the last is the most recent", function(
   end
 end)
 
+it("history: a run is repeated with its flags, filters and line range", function()
+  local history = require("replacer.history")
+  local kit = require("ui.kit")
+  local again
+  local select = kit.select
+  kit.select = function(opts)
+    opts.on_select(opts.items[1], 1)
+  end
+  local request = {
+    old = "fo+",
+    new = "bar",
+    scope = tmp,
+    all = true,
+    dry = false,
+    line_range = { 2, 3 },
+    overrides = { literal = false, word_boundary = true },
+    filters = { file_types = { "md" }, globs = { "*.md" }, exclude = { "dist" } },
+  }
+  local stored = vim.deepcopy(request)
+  stored.overrides.confirm_all = false -- as :ReplaceBatch sets it: must not be repeated
+  history.add(stored, { files = 1, spots = 1 })
+  local ok, err = pcall(history.pick, function(req)
+    again = req
+  end)
+  kit.select = select
+  assert(ok, err)
+  eq(request.overrides, again.overrides)
+  eq(request.filters, again.filters)
+  eq(request.line_range, again.line_range)
+end)
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)
