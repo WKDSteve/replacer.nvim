@@ -58,7 +58,9 @@ function M.find_all_occurrences(line_text, pattern, literal)
   else
     local pos = 0
     while true do
-      local mt = vim.fn.matchstrpos(line_text, pattern, pos)
+      -- with a {count} the text before `pos` still counts: without one `^` and `\<`
+      -- match at every `pos`, as if a line started there
+      local mt = vim.fn.matchstrpos(line_text, pattern, pos, 1)
       local matched, s, e = mt[1], mt[2], mt[3]
       if s == -1 or not matched or matched == "" then
         break
