@@ -301,6 +301,36 @@ do
     call.opts.winopts.preview.hidden == true
   )
 
+  -- The previewer names the span of the match: fzf-lua alone marks what was typed into fzf, or one character.
+  local Base = {}
+  Base.__index = Base
+  function Base:extend()
+    return setmetatable({ super = self }, self)
+  end
+  function Base.parse_entry(_, entry_str)
+    return { path = entry_str:match("^[^:]+"), line = 1, col = 1 }
+  end
+  package.loaded["fzf-lua.previewer"] = {
+    builtin = {
+      buffer_or_file = function()
+        return Base
+      end,
+    },
+  }
+  local span_items =
+    { { id = 7, path = tmp .. "/a.txt", lnum = 3, col0 = 4, old = "needle", line = "the needle" } }
+  fzfp.run("needle", span_items, "y", { write_changes = true }, function() end)
+  local span_call = fzf_calls[#fzf_calls]
+  local previewer = span_call.opts.previewer._ctor()
+  local entry = previewer:parse_entry(span_call.source[1])
+  check(
+    "fzf preview: the entry carries the whole match and its highlight group",
+    entry.end_line == 3 and entry.end_col == 11 and entry.hlgroup == "ReplacerTarget",
+    vim.inspect(entry)
+  )
+  check("fzf preview: the official previewer's own fields stay", entry.line == 1 and entry.col == 1)
+  package.loaded["fzf-lua.previewer"] = nil
+
   -- on_create: real wiring (terminal-mode <Esc>, nice_quit, which-key labels)
   -- against the actual current window/buffer -- no floating window of its
   -- own, so this is safe to run for real rather than stub away.
