@@ -217,6 +217,27 @@ local function safe_mode_skip_reason(path, cfg)
 end
 
 ---@internal
+--- Read a buffer without unsaved edits again when its file has changed on disk. The
+--- matches were found in the file as it is now; writing the older buffer back would
+--- undo what another program has changed in it since.
+---@param bufnr integer
+local function refresh_from_disk(bufnr)
+  if not vim.api.nvim_buf_is_loaded(bufnr) or vim.bo[bufnr].modified then
+    return
+  end
+  local autoread = vim.bo[bufnr].autoread
+  if not autoread then
+    vim.bo[bufnr].autoread = true -- otherwise :checktime asks
+  end
+  pcall(function()
+    vim.cmd("silent! checktime " .. bufnr)
+  end)
+  if not autoread and vim.api.nvim_buf_is_valid(bufnr) then
+    vim.bo[bufnr].autoread = false
+  end
+end
+
+---@internal
 --- Apply every match for one file, bottom-up, with guards. Extracted so the
 --- sync and chunked-async drivers below share exactly one implementation.
 ---@param path string
@@ -254,6 +275,7 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
   if not ok_add or type(bufnr) ~= "number" or not vim.api.nvim_buf_is_valid(bufnr) then
     return 0, 0, 0, Err.write_error("cannot open buffer for " .. path)
   end
+  refresh_from_disk(bufnr)
   pcall(vim.fn.bufload, bufnr)
   if not vim.api.nvim_buf_is_loaded(bufnr) then
     return 0, 0, 0, Err.write_error("cannot load " .. path)
