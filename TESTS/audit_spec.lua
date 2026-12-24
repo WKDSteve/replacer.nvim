@@ -260,6 +260,49 @@ it("vimgrep: an exclude with a wildcard is a glob, as for ripgrep", function()
   eq({ "a.js", "a.min.js" }, found("vimgrep", { "**/dist/**" }))
 end)
 
+it("vimgrep: an exclude glob that names a folder excludes what is in it, as for ripgrep", function()
+  for _, rel in ipairs({
+    "build-x/a.js",
+    "dist/b.js",
+    "sub/dist/c.js",
+    "src/gen/d/e.js",
+    "src/f.js",
+    "g.a",
+  }) do
+    write_file("u/" .. rel, "foo\n")
+  end
+  ---@param engine string
+  ---@param exclude string
+  local function found(engine, exclude)
+    local cfg = cfg_with({ search_engine = engine, exclude = { exclude } })
+    local names = vim.tbl_map(function(m)
+      return vim.fs.normalize(m.path):sub(#tmp + 4)
+    end, require("replacer.rg").collect("foo", { tmp .. "/u" }, cfg))
+    table.sort(names)
+    return names
+  end
+  local cwd = vim.fn.getcwd()
+  vim.cmd.cd(tmp .. "/u") -- ripgrep reads a glob with a slash from the working directory on
+  local ok, err = pcall(function()
+    for exclude, left in pairs({
+      ["build*"] = 5,
+      ["**/dist"] = 4,
+      ["dis?/"] = 4,
+      ["src/*/"] = 5,
+      ["src/*.js"] = 5,
+      ["src/**/e.js"] = 5,
+      ["g.{a,b}"] = 5,
+      ["s*.js"] = 6,
+    }) do
+      local native = found("vimgrep", exclude)
+      eq(left, #native, exclude)
+      eq(found("ripgrep", exclude), native, exclude)
+    end
+  end)
+  vim.cmd.cd(cwd)
+  assert(ok, err)
+end)
+
 ---Every file written in `body` takes 10 bytes, then its disk is full.
 ---@param body fun()
 local function with_full_disk(body)

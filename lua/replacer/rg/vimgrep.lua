@@ -26,30 +26,93 @@ local function is_binary_file(path)
   return chunk ~= nil and chunk:find("\0", 1, true) ~= nil
 end
 
+---@class RP_ExcludeGlob
+---@field parts (vim.regex|"**")[]  # one per path component
+---@field whole_path boolean        # has a slash inside: may start above the scope
+---@field dir_only boolean          # ends in a slash: names a directory
+
+---@type table<string, RP_ExcludeGlob|false>
+local exclude_globs = {}
+
 ---@internal
---- Whether the exclude glob `glob` names this file: one without a slash is held
---- against the file name, one with a slash against the end of the path.
+--- An exclude glob, split at its slashes, so that a "*" does not reach over one.
+---@param glob string
+---@return RP_ExcludeGlob|false  # false: not a valid glob
+local function parse_exclude(glob)
+  local parsed = exclude_globs[glob]
+  if parsed == nil then
+    local bare = glob:gsub("/+$", "")
+    local ok, parts = pcall(function()
+      return vim.tbl_map(function(part)
+        return part == "**" and part or vim.regex("\\C" .. vim.fn.glob2regpat(part))
+      end, vim.split(bare, "/", { plain = true, trimempty = true }))
+    end)
+    parsed = ok
+        and #parts > 0
+        and { parts = parts, whole_path = bare:find("/", 1, true) ~= nil, dir_only = bare ~= glob }
+      or false
+    exclude_globs[glob] = parsed
+  end
+  return parsed
+end
+
+---@internal
+--- Whether the glob, from its part `g` on, names the file or a directory above it,
+--- starting at component `p` of the path.
+---@param glob RP_ExcludeGlob
+---@param g integer
+---@param names string[]
+---@param p integer
+---@return boolean
+local function names_path(glob, g, names, p)
+  local part = glob.parts[g]
+  if part == nil then
+    return not glob.dir_only or p <= #names
+  end
+  if p > #names then
+    return false
+  end
+  if part == "**" then
+    for from = p, #names do
+      if names_path(glob, g + 1, names, from) then
+        return true
+      end
+    end
+    return false
+  end
+  return part:match_str(names[p]) ~= nil and names_path(glob, g + 1, names, p + 1)
+end
+
+---@internal
+--- Whether the exclude glob `glob` names this file or a directory it lies in, as for
+--- ripgrep: one without a slash is held against every name below the scope, one with a
+--- slash against the path, wherever it starts there.
 ---@param path string
----@param name string
+---@param rel string  # the part of `path` below the scope
 ---@param glob string
 ---@return boolean
-local function excluded_by_glob(path, name, glob)
-  local ok, hit = pcall(function()
-    if not glob:find("/", 1, true) then
-      return vim.fn.match(name, vim.fn.glob2regpat(glob)) >= 0
+local function excluded_by_glob(path, rel, glob)
+  local parsed = parse_exclude(glob)
+  if not parsed then
+    return false
+  end
+  local text = (parsed.whole_path and path or rel):gsub("\\", "/")
+  local names = vim.split(text, "/", { plain = true, trimempty = true })
+  for from = 1, #names do
+    if names_path(parsed, 1, names, from) then
+      return true
     end
-    local tail = glob:gsub("^%*%*/", ""):gsub("^/", "")
-    return vim.fn.match("/" .. path:gsub("\\", "/"), vim.fn.glob2regpat("*/" .. tail)) >= 0
-  end)
-  return ok and hit
+  end
+  return false
 end
 
 ---@internal
 --- Decide whether a file path passes the configured filters.
 ---@param path string
 ---@param cfg RP_RG_Config
+---@param rel string|nil  # the part of `path` below the scope; nil: the file is the scope
 ---@return boolean
-local function passes_filters(path, cfg)
+local function passes_filters(path, cfg, rel)
   local name = vim.fn.fnamemodify(path, ":t")
 
   if cfg.hidden == false and name:sub(1, 1) == "." then
@@ -101,7 +164,9 @@ local function passes_filters(path, cfg)
 
   -- excludes: a glob on the name or the path, a plain word anywhere in the path
   for _, ex in ipairs(cfg.exclude or {}) do
-    if ex:find("[*/?%[]") and excluded_by_glob(path, name, ex) or path:find(ex, 1, true) then
+    if
+      ex:find("[*/?%[{]") and excluded_by_glob(path, rel or name, ex) or path:find(ex, 1, true)
+    then
       return false
     end
   end
@@ -128,7 +193,7 @@ local function list_files(root, cfg, acc)
     local in_hidden_dir = cfg.hidden == false and ("/" .. name):find("/%.[^/]*/") ~= nil
     if typ == "file" and not in_git_dir and not in_hidden_dir then
       local full = root .. "/" .. name
-      if passes_filters(full, cfg) then
+      if passes_filters(full, cfg, name) then
         n = n + 1
         acc[n] = full
       end
