@@ -357,6 +357,55 @@ do
   config.setup({ engine = DEFAULTS.engine, smart_case = DEFAULTS.smart_case })
 end
 
+--------------------------------------------------------------------------------
+-- 14) values that used to fall back to the default in silence are reported now,
+--     and resolve() stays quiet about the command layer's own keys.
+--------------------------------------------------------------------------------
+do
+  config.setup({ write_changes = "bogus", preview_context = -1, max_file_size = 2.5 })
+  local text = table.concat(config.issues(), "\n")
+  check(
+    "setup(): a wrong boolean, a negative and a fractional number are each reported",
+    #config.issues() == 3
+      and text:find("write_changes", 1, true) ~= nil
+      and text:find("preview_context", 1, true) ~= nil
+      and text:find("max_file_size", 1, true) ~= nil,
+    text
+  )
+  check(
+    "setup(): each of them degrades to its default",
+    config.get().write_changes == DEFAULTS.write_changes
+      and config.get().preview_context == DEFAULTS.preview_context
+      and config.get().max_file_size == DEFAULTS.max_file_size
+  )
+
+  config.setup({ tree = { key = 5 } })
+  check(
+    "setup(): an unusable tree.key is reported and the default stays",
+    #config.issues() == 1 and config.get().tree == DEFAULTS.tree,
+    vim.inspect(config.issues())
+  )
+
+  config.setup({ progress_throttle_ms = 33.7, globs = { "*.lua" } })
+  check("setup(): a fractional throttle is floored", config.get().progress_throttle_ms == 33)
+
+  local warned = {}
+  local original = vim.notify
+  vim.notify = function(message)
+    warned[#warned + 1] = message
+  end
+  local r = config.resolve({ changed_only = { "modified" }, also_rename_file = true, bogus = 1 })
+  vim.wait(50)
+  vim.notify = original
+  check("resolve(): foreign keys raise no notification", #warned == 0, vim.inspect(warned))
+  check(
+    "resolve(): foreign keys are dropped, the current state is kept",
+    r.changed_only == nil and r.bogus == nil and r.globs[1] == "*.lua"
+  )
+  check("resolve(): leaves issues() of the last setup() alone", #config.issues() == 0)
+  config.setup({})
+end
+
 print(string.format("\n=== %d passed, %d failed ===", pass, fail))
 if fail > 0 then
   vim.cmd("cquit 1")
