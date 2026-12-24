@@ -87,6 +87,32 @@ do
   vim.cmd("silent bwipeout!")
 end
 
+-- the buffer of a file is found by the file, not by a pattern or by one spelling of its path
+do
+  local exact = require("replacer.util.buffer").exact
+  vim.fn.mkdir(tmp .. "/linked/real", "p")
+  local real = write_file("linked/real/a.txt", "one\n")
+  write_file("linked/real/a.txt.bak", "one\n")
+  write_file("linked/real/[a].txt", "one\n")
+  vim.cmd.edit(vim.fn.fnameescape(real .. ".bak"))
+  local count = #vim.api.nvim_list_bufs()
+  check("buffer: a longer name is another file", exact(real) == -1, exact(real))
+  check("buffer: a directory is no buffer", exact(tmp .. "/linked/real") == -1)
+  check("buffer: brackets are no pattern", exact(tmp .. "/linked/real/[a].txt") == -1)
+  check("buffer: asking creates none", #vim.api.nvim_list_bufs() == count)
+  vim.cmd.edit(vim.fn.fnameescape(real))
+  local buf = vim.api.nvim_get_current_buf()
+  check("buffer: the file itself", exact(real) == buf, exact(real))
+  local link = tmp .. "/linked/link"
+  if vim.uv.fs_symlink(tmp .. "/linked/real", link, { dir = true, junction = true }) then
+    check("buffer: the same file through a linked directory", exact(link .. "/a.txt") == buf)
+    vim.uv.fs_unlink(link)
+  else
+    print("n/a  no permission to create a link here")
+  end
+  vim.cmd("silent! %bwipeout!")
+end
+
 -- one modified buffer below the root must not stand in for the whole root
 do
   local a = write_file("foo/a.txt", "needle\n")
