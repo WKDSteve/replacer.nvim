@@ -84,7 +84,8 @@ local function plan(request, items, cfg)
     end
   end
 
-  show_diff_scratch(export.build_patch(results))
+  -- the \r of CRLF files belongs in the exported patch, on screen it is only noise
+  show_diff_scratch((export.build_patch(results):gsub("\r\n", "\n")))
 end
 
 ---@class RP_DispatchTally
