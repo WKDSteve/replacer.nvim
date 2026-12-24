@@ -356,9 +356,15 @@ it("checkpoint: one without a manifest does not hide the one before", function()
   local path = write_file("v.txt", "foo\n")
   local before = #checkpoint.list()
   local id
-  with_full_disk(function() -- the snapshot fits, the manifest does not
+  local to_file = package.loaded["lib.nvim.fs.write.to_file"]
+  package.loaded["lib.nvim.fs.write.to_file"] = function() -- the snapshot fits, the manifest does not
+    return false, "No space left on device"
+  end
+  local ran, err = pcall(function()
     id = checkpoint.create({ hit(path, 1, 0, "foo") })
   end)
+  package.loaded["lib.nvim.fs.write.to_file"] = to_file
+  assert(ran, err)
   eq(nil, id)
   eq(nil, checkpoint.create({ hit(tmp .. "/gone.txt", 1, 0, "foo") }), "no file to save")
   eq(before, #checkpoint.list())
