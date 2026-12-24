@@ -85,7 +85,8 @@ end
 ---@param cfg RP_RG_Config
 ---@return string[]
 local function build_rg_args(old, roots, cfg)
-  local args = { "rg", "--json", "-n", "--column", "--hidden", "-o" }
+  -- --crlf: the \r of a CRLF file belongs to the line end, as in a buffer
+  local args = { "rg", "--json", "-n", "--column", "--hidden", "-o", "--crlf" }
 
   if cfg.smart_case then
     args[#args + 1] = "-S"
