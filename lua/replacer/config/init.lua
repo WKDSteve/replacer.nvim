@@ -118,7 +118,10 @@ local function normalize(opts, issues)
 
   -- Not rejected like the whole numbers above: a fraction is floored.
   local throttle = opts.progress_throttle_ms
-  if type(throttle) == "number" and throttle >= 0 then
+  if throttle == math.huge then
+    -- "never redraw": the schema takes finite numbers only
+    opts.progress_throttle_ms = 2 ^ 53
+  elseif type(throttle) == "number" and throttle >= 0 then
     opts.progress_throttle_ms = math.floor(throttle)
   end
 
