@@ -182,5 +182,13 @@ it("backreferences: a match that starts at \\zs has its groups", function()
   eq({ "foo<bar>" }, planned)
 end)
 
+it("search: ^ matches at the start of the line only", function()
+  local scan = require("replacer.rg.scan")
+  eq(1, #scan.find_all_occurrences("    indented", "^ ", false))
+  eq(1, #scan.find_all_occurrences("--- x", "^-", false))
+  eq(1, #scan.find_all_occurrences("foofoo", [[\<foo]], false))
+  eq(2, #scan.find_all_occurrences("foo foo", "foo", false))
+end)
+
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)
