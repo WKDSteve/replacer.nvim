@@ -164,3 +164,9 @@ autocommand and no global keymap** — everything it binds is buffer-local to a
 window it opened itself.
 
 See [`bindings/autocmds.lua`](../lua/replacer/bindings/autocmds.lua).
+
+### Events replacer.nvim fires
+
+| Event | Pattern | When |
+| --- | --- | --- |
+| `User` | `ReplacerDone` | Once, when a run is over, however it ended. `args.data` is described in [api.md](api.md#run-end-user-replacerdone). |
