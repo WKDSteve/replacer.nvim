@@ -27,9 +27,12 @@ the indicator, never to `lib.nvim`/`ui.nvim` themselves.
 
 ## lazy.nvim
 
+`version = "*"` loads the newest release tag; without that line lazy.nvim loads the `main` branch.
+
 ```lua
 {
   "WKDSteve/replacer.nvim",
+  version = "*",
   cmd = { "Replace", "Replacer", "Surround", "Wrap" }, -- lazy-load on first use
   dependencies = {
     "WKDSteve/lib.nvim",
