@@ -93,7 +93,8 @@ See `.github/workflows/ci.yml` for the CI call.
   `lib.nvim`'s own argtype registry), `replacer.debug`'s `:ReplaceDebug`
   dispatch, and `replacer.error`'s structured errors / `safe_call` envelope.
 - `debug_command_spec.lua` — `setup()` registers `:ReplaceDebug`;
-  the command does not exist before that.
+  the command does not exist before that. Its completion offers `inspect` and
+  `analyze` only, and the removed `on`/`off`/`status` answer with the usage.
 - `health_pickers_tscode.lua` — `replacer.health` (`vim.health` stubbed to
   capture the report regardless of which optional tools happen to be
   installed; the required lib.nvim modules each in the "not found" and the
@@ -233,4 +234,5 @@ where lazy.nvim installs.
   test` always reported "Test suite not found". Fixed to load the suite by
   file path (relative to `debug.lua`'s own location) instead of `require()`.
   Both pinned and verified fixed in `argtypes_debug_error.lua`. (Since then
-  the `test` subcommand and the suite it loaded are gone altogether.)
+  the `test` subcommand and the suite it loaded are gone altogether, and so
+  are `on`/`off`/`status` with the flag nothing read.)

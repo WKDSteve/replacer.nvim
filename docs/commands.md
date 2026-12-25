@@ -218,7 +218,7 @@ not a git stash, so it never touches unrelated uncommitted work.
 
 | Command | |
 | --- | --- |
-| `:ReplaceDebug on｜off｜status｜inspect｜analyze <line> <pattern>` | Developer utility: `inspect` shows the buffer state, `analyze` the occurrences on a line; `on`/`off` only set a flag that `status` shows. Registered by `setup()` rather than at load |
+| `:ReplaceDebug inspect｜analyze <line> <pattern>` | Developer utility: `inspect` shows the buffer state, `analyze` the occurrences on a line. Registered by `setup()` rather than at load |
 
 See [troubleshooting.md](troubleshooting.md).
 

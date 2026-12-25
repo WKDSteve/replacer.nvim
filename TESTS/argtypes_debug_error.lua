@@ -164,31 +164,18 @@ do
 end
 
 --------------------------------------------------------------------------------
--- 3) replacer.debug: enable/disable/status, analyze_line, inspect_buffer,
---    and :ReplaceDebug dispatch.
+-- 3) replacer.debug: analyze_line, inspect_buffer, and :ReplaceDebug dispatch.
 --------------------------------------------------------------------------------
 do
   package.loaded["replacer.debug"] = nil
   local dbg = require("replacer.debug")
 
-  local infos = {}
   local errors = {}
   local notify = require("replacer.util.notify")
   local orig_info, orig_error = notify.info, notify.error
-  notify.info = function(msg)
-    infos[#infos + 1] = msg
-  end
   notify.error = function(msg)
     errors[#errors + 1] = msg
   end
-
-  dbg.enable()
-  check("debug: enable() sets the module-local flag", dbg.status() == true)
-  check("debug: status() reports ON when enabled", infos[#infos] == "Debug: ON", infos[#infos])
-
-  dbg.disable()
-  check("debug: disable() clears the flag", dbg.status() == false)
-  check("debug: status() reports OFF when disabled", infos[#infos] == "Debug: OFF", infos[#infos])
 
   -- The `test` subcommand went away with the legacy TESTS/utf8_offsets.lua it loaded.
   check("debug: there is no test() entry point left", dbg.test == nil)
@@ -235,11 +222,6 @@ do
   dbg.register_command()
   check("debug: :ReplaceDebug registered", vim.fn.exists(":ReplaceDebug") == 2)
 
-  vim.cmd("ReplaceDebug on")
-  check("debug: :ReplaceDebug on enables", dbg.status() == true)
-  vim.cmd("ReplaceDebug off")
-  check("debug: :ReplaceDebug off disables", dbg.status() == false)
-
   local usage_infos = {}
   notify.info = function(msg)
     usage_infos[#usage_infos + 1] = msg
@@ -275,7 +257,7 @@ do
   local dumped
   local orig_viewer = package.loaded["lib.nvim.output.viewer"]
   package.loaded["lib.nvim.output.viewer"] = {
-    show_lines = function(_title, lines)
+    show_lines = function(_, lines)
       dumped = lines
     end,
   }
