@@ -900,7 +900,10 @@ text, or the request fails/times out): >vim
 Position-based (uses each match's own line/column), not cursor-based, so
 it never moves your cursor or window even when triggered from a picker.
 Genuinely best-effort: mixed results (some matches LSP-renamed, others
-plain-text) are normal and expected in one run. See
+plain-text) are normal and expected in one run. A match the server's edit
+may have changed already (its answer names no file the match can be found
+in, or the edit failed on the way) is not replaced as text, since that
+could rename it twice: a warning counts these and names the files. See
 lua/replacer/lsp_rename.lua.
 
                                                        *replacer-streaming*
@@ -941,6 +944,8 @@ config.quiet = true (warnings/errors always show): >lua
     cancelled             "cancelled"                                -
     result                "%d spot(s) in %d file(s)"                 spots, files
     no_matches            "no matches found"                         -
+    lsp_held              matches --lsp left alone, see
+                          |replacer-soft-lsp-integration|              spots, files
     surround_prompt       "Surround with: "                          -
     surround_cancelled    "Surround: cancelled (no delimiter)"       -
     surround_file_gone    the buffer was closed or renamed meanwhile delimiter

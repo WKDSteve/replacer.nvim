@@ -93,6 +93,25 @@ end
 ---@field spots integer # Spots written by every apply of this run so far.
 
 ---@internal
+--- Name the matches `--lsp` left alone, with the files to look at.
+---@param held RP_Match[]
+---@param cfg RP_Config
+local function warn_held(held, cfg)
+  if #held == 0 then
+    return
+  end
+  local seen, files = {}, {}
+  for _, it in ipairs(held) do
+    if not seen[it.path] then
+      seen[it.path] = true
+      files[#files + 1] = vim.fn.fnamemodify(it.path, ":.")
+    end
+  end
+  local shown = table.concat(files, ", ", 1, math.min(#files, 5)) .. (#files > 5 and ", ..." or "")
+  notify.warn(require("replacer.messages").fmt(cfg, "lsp_held", #held, shown))
+end
+
+---@internal
 --- Build the applier shared by ALL mode, per-file confirm and the pickers.
 --- Records history for every real apply (never for dry-run/export/quickfix, which
 --- do not reach here); a history-write failure must never affect the apply itself,
@@ -114,14 +133,19 @@ local function make_applier(request, cfg, single_file, tally, finish)
   return function(chosen, replacement, write_changes, on_result)
     -- Soft LSP integration: try an LSP-driven rename first for eligible
     -- (identifier-shaped) matches; only whatever falls back goes through
-    -- the normal plain-text apply below. Guarded so any failure here just
-    -- means nothing was LSP-renamed, never a lost edit.
+    -- the normal plain-text apply below. What the server's edit may have
+    -- changed already is left alone and named: a text replace over it could
+    -- rename it a second time. The same after a failure in here.
     local lsp_count, lsp_files = 0, 0
     local to_apply = chosen
     if cfg.lsp then
-      local ok_lsp, lsp_renamed, fallback =
+      local ok_lsp, lsp_renamed, fallback, held =
         pcall(require("replacer.lsp_rename").try_rename_batch, chosen, replacement)
-      if ok_lsp and lsp_renamed and fallback then
+      if not ok_lsp then
+        lsp_renamed, fallback, held = {}, {}, chosen
+      end
+      warn_held(held or {}, cfg)
+      if lsp_renamed and fallback then
         lsp_count = #lsp_renamed
         to_apply = fallback
         -- the plain-text apply counts the files of the fallback; add those only the server changed

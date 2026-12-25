@@ -74,6 +74,8 @@ file.
 look like plain identifiers and whose buffer has an LSP client that
 supports rename; always falls back to a plain text edit otherwise. A match that
 is only part of a longer name (`foo` in `foobar`) is a plain text edit, too.
+Nothing is ever renamed twice: a match the server's edit may have changed
+already is left alone and reported (`lsp_held`).
 
 - **Module:** `lsp_rename.lua` (`M.looks_like_identifier`,
   `M.try_rename_batch`)
