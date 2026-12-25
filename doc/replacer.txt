@@ -59,9 +59,13 @@ Replacer provides project-wide search-and-replace with:
 ==============================================================================
 3. INSTALLATION                                       *replacer-installation*
 
+`version = "*"` loads the newest release tag; without that line lazy.nvim
+loads the `main` branch.
+
 With lazy.nvim: >lua
     {
       "WKDSteve/replacer.nvim",
+      version = "*",
       name = "replacer.nvim",
       main = "replacer",
       dependencies = { "WKDSteve/lib.nvim", "WKDSteve/ui.nvim" }, -- both required
