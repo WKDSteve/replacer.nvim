@@ -4,9 +4,9 @@ Symptom-first. For "is my install even wired up" — a missing picker, an old
 ripgrep, an option that did not take — run `:checkhealth replacer` first and
 see [health.md](health.md).
 
-`:ReplaceDebug` is the instrument for everything below. It registers itself on
-first use rather than at load, because it exists to inspect a session that is
-already misbehaving.
+`:ReplaceDebug` is the instrument for everything below. `setup()` registers it
+(lazy.nvim calls it for `opts`); without a `setup()` call the command does not
+exist, unlike the `:Replace*` commands.
 
 | | |
 | --- | --- |

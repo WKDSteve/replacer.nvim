@@ -218,7 +218,7 @@ not a git stash, so it never touches unrelated uncommitted work.
 
 | Command | |
 | --- | --- |
-| `:ReplaceDebug on｜off｜status｜inspect｜analyze <line> <pattern>` | Developer diagnostics, registered on first use rather than at load |
+| `:ReplaceDebug on｜off｜status｜inspect｜analyze <line> <pattern>` | Developer diagnostics, registered by `setup()` rather than at load |
 
 See [troubleshooting.md](troubleshooting.md).
 

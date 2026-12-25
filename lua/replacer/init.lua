@@ -30,6 +30,10 @@ local notify = require("replacer.util.notify")
 function M.setup(opts)
   cfg_mod.setup(opts)
 
+  -- :ReplaceDebug is a developer tool: it comes with setup(), not with the
+  -- commands `plugin/replacer.lua` creates at load.
+  require("replacer.debug").register_command()
+
   -- One-time (persisted across restarts) popup on the first setup() after
   -- installing this plugin: which CLI tools it wants and why
   -- (docs/install.json). `:Lib deps show replacer.nvim` thereafter.
