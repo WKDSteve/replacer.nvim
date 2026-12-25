@@ -81,6 +81,9 @@ via `require("replacer").setup({ keymaps = { ... } })`, see
 
 `replace_and_reopen` takes the entry under the cursor, also while other entries
 are marked. The reopened list starts without marks and with an empty query.
+fzf-lua drops the marks before it accepts the key: should its note of the
+cursor's row not arrive, at most that one entry is replaced and the picker does
+not reopen.
 
 With `confirm_all` (the default), `<CR>` asks first, with the dialog of
 `<C-a>`, when it would write more than one entry and either every entry of the

@@ -18,6 +18,7 @@ M.DEFAULTS = {
   confirm_all_short = "Apply replacement to ALL %d spot(s)?", -- no file count available at the call site
   confirm_marked = "Apply %d marked spot(s) across %d file(s)?",
   marked_hidden = "%d marked spot(s) hidden by the query, nothing replaced",
+  reopen_unclear = "the entry under the cursor is not clear, nothing replaced",
   cancelled = "cancelled",
   result = "%d spot(s) in %d file(s)",
   no_matches = "no matches found",
