@@ -64,6 +64,9 @@ See `.github/workflows/ci.yml` for the CI call.
   emoji) byte-offset correctness through search/compute/apply.
 - `rg_partial_failure.lua` — ripgrep exit 2 from unreadable paths only (broken
   symlinks) is a partial success (matches kept); a real rg error still fails.
+- `lsp_rename_once_spec.lua` — `--lsp` never replaces a match a second time as
+  text: a server that spells a linked folder in its own way, an answer for an
+  unknown file, a failed edit, a later spot of a rename already done.
 - `tree_action_spec.lua` — the action `replacer.replace` at
   `lib.nvim.tree.registry`: what `setup()` registers (`tree` option, key,
   `false`), the two questions and the `:Replace` it runs on a node.

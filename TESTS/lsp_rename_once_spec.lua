@@ -225,6 +225,29 @@ do
   check("a failed edit: it is said", warned ~= "", said)
 end
 
+-- file after file (--confirm-per-file), or spot after spot out of a picker: the first rename reached the second spot
+do
+  local line = "foo = 1"
+  local path, bufnr = open(tmp .. "/real", { line, line })
+  local function first(_, params)
+    return { changes = { [params.textDocument.uri] = { at(0, 0, "foox"), at(1, 0, "foox") } } }
+  end
+  replace(bufnr, { match(path, 1, 0, line) }, "foox", first)
+  local text, spots, warned = replace(bufnr, { match(path, 2, 0, line) }, "foox", function() end)
+  check("a later spot of the same rename: not replaced again", text == "foox = 1|foox = 1", text)
+  check("a later spot of the same rename: it is said", spots == 0 and warned ~= "", said)
+end
+do
+  local line = "foobar = 1"
+  local path, bufnr = open(tmp .. "/real", { line })
+  local text, spots = replace(bufnr, { match(path, 1, 0, line) }, "foox", function() end)
+  check(
+    "part of a longer name from the start: replaced as text",
+    text == "fooxbar = 1" and spots == 1,
+    text
+  )
+end
+
 -- nothing in the answer: the server changed nothing, so the text is replaced as before
 do
   local line = "foo = 1"
