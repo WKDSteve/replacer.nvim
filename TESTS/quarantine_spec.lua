@@ -107,6 +107,49 @@ for _, case in ipairs(cases) do
   end)
 end
 
+for _, case in ipairs(cases) do
+  local path = case.path
+  local valid = case.name == "history" and '[{"old":"keep","new":"me"}]'
+    or '{"keep":{"old":"keep","new":"me"}}'
+
+  -- a file that cannot be read right now is not an empty one
+  write(path, valid)
+  local real_readfile = vim.fn.readfile
+  vim.fn.readfile = function(name, ...)
+    if name == path then
+      error("E484: locked")
+    end
+    return real_readfile(name, ...)
+  end
+  local ok, err = pcall(case.write)
+  vim.fn.readfile = real_readfile
+  check(
+    case.name .. ": an unreadable file is not replaced",
+    ok and read(path) == valid,
+    err or read(path)
+  )
+
+  -- a BOM does not make valid data damaged
+  vim.fn.delete(path .. ".corrupt")
+  vim.fn.delete(path .. ".corrupt.2")
+  write(path, "\239\187\191" .. valid)
+  case.write()
+  check(case.name .. ": no copy of valid data with a BOM", read(path .. ".corrupt") == nil)
+  check(case.name .. ": and its entry is kept", read(path):find("keep", 1, true) ~= nil)
+end
+
+-- a write that fails is not reported as saved
+do
+  local name = "lib.nvim.fs.write.to_file"
+  local loaded = package.loaded[name]
+  package.loaded[name] = function()
+    return false, "disk full"
+  end
+  local saved = require("replacer.presets").save("two", request)
+  package.loaded[name] = loaded
+  check("presets: a failed write answers false", saved == false, saved)
+end
+
 vim.fn.stdpath = real_stdpath
 vim.fn.delete(data, "rf")
 print(("%d passed, %d failed"):format(pass, fail))

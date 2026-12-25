@@ -19,7 +19,8 @@ end
 ---@param raw string
 ---@return boolean
 local function is_stored(raw)
-  local ok, data = pcall(vim.json.decode, raw)
+  -- `M.load` reads through `readfile`, which drops a BOM
+  local ok, data = pcall(vim.json.decode, (raw:gsub("^\239\187\191", "")))
   return ok and type(data) == "table"
 end
 
@@ -35,10 +36,19 @@ end
 --- bytes once, same as `replacer.history` (same load-modify-save shape), so
 --- "the file was briefly unreadable" never turns into "every preset is
 --- gone".
----@return table<string, table>
+---@return table<string, table> presets
+---@return string|nil err  # set when the file is there but cannot be read
 function M.load()
   local ok, lines = pcall(vim.fn.readfile, presets_path())
-  if not ok or type(lines) ~= "table" or #lines == 0 then
+  if not ok then
+    local stat, _, code = (vim.uv or vim.loop).fs_stat(presets_path())
+    if stat or code ~= "ENOENT" then
+      -- not "empty": whoever rewrites the file has to leave it alone
+      return {}, tostring(lines)
+    end
+    return {}
+  end
+  if type(lines) ~= "table" or #lines == 0 then
     return {}
   end
   local raw = table.concat(lines, "\n")
@@ -66,7 +76,11 @@ local function save(presets)
     notify.error(("presets not saved, %s stays as it is: %s"):format(path, tostring(kerr)))
     return false
   end
-  require("lib.nvim.fs.write.to_file")(path, vim.json.encode(presets))
+  local written, werr = require("lib.nvim.fs.write.to_file")(path, vim.json.encode(presets))
+  if not written then
+    notify.error(("presets not saved: %s"):format(tostring(werr)))
+    return false
+  end
   return true
 end
 
@@ -75,7 +89,11 @@ end
 ---@param request RP_Request
 ---@return boolean ok
 function M.save(name, request)
-  local presets = M.load()
+  local presets, read_err = M.load()
+  if read_err then
+    notify.error(("presets not saved, the file cannot be read: %s"):format(read_err))
+    return false
+  end
   presets[name] = {
     old = request.old,
     new = request.new,
