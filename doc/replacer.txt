@@ -821,7 +821,8 @@ fzf-lua mappings:~
     <C-a>     Replace all matches at once (with confirmation) [keymaps.apply_all]
     <C-r>     Apply entry under cursor, reopen with the rest [keymaps.replace_and_reopen]
               (the one under the cursor, also while others are marked;
-              marks are gone afterwards)
+              marks are gone afterwards; if fzf-lua cannot note the cursor's
+              row, at most that entry is replaced and there is no reopen)
     <C-f>     Filter the results (needs pickers.nvim)      [keymaps.filter]
     <Esc>     1st: leave terminal-insert (fixed) · 2nd: close [keymaps.quit]
 
@@ -1016,6 +1017,7 @@ config.quiet = true (warnings/errors always show): >lua
     confirm_all_short     "Apply replacement to ALL %d spot(s)?"      spots
     confirm_marked        "Apply %d marked spot(s) across %d file(s)?" spots, files
     marked_hidden         "%d marked spot(s) hidden by the query, ..." spots
+    reopen_unclear        "the entry under the cursor is not clear, ..." -
     cancelled             "cancelled"                                -
     result                "%d spot(s) in %d file(s)"                 spots, files
     no_matches            "no matches found"                         -

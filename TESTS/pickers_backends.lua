@@ -921,7 +921,7 @@ do
   local reopen = call.opts.actions["ctrl-r"]
   if type(reopen) == "table" then
     reopen.fn({ call.source[3] }) -- the cursor's row
-    call.opts.actions["default"]({ call.source[1] }) -- what fzf hands over: the marked rows
+    call.opts.actions["default"]({ call.source[3] }) -- the marks are dropped before the accept
   else
     reopen({ call.source[1] })
   end
@@ -1035,6 +1035,77 @@ do
   call.opts.actions["default"]({ call.source[1] }, { last_query = "foo" })
   check("fzf.default, query matches a row: writes as before", #applied == 1)
   vim.system = system
+end
+
+--------------------------------------------------------------------------------
+-- <C-r> when the note of the cursor's row does not arrive: no marked row is written
+--------------------------------------------------------------------------------
+do
+  local applied = {}
+  local function apply_func(chosen)
+    for _, it in ipairs(chosen) do
+      applied[#applied + 1] = it.id
+    end
+  end
+  local items = {}
+  for i = 1, 3 do
+    items[i] =
+      { id = i, path = tmp .. "/a.txt", lnum = i, col0 = 0, old = "foo", line = "foo " .. i }
+  end
+  local call
+  package.loaded["fzf-lua"] = {
+    fzf_exec = function(source, opts)
+      call = { source = source, opts = opts }
+    end,
+  }
+  local fzfp = require("replacer.pickers.fzf")
+
+  -- What fzf does with the key: the marks of rows 1 and 2 stay unless the chain clears them, then `accept`
+  -- hands over the marks, or the cursor's row (3) when there are none. "deselect-all" leaves a hidden mark.
+  local function accepted(hidden_marks)
+    local chain = call.opts.actions["ctrl-r"].postfix
+    local cleared = chain:find("clear-selection", 1, true) ~= nil
+      or (not hidden_marks and chain:find("deselect-all", 1, true) ~= nil)
+    return cleared and { call.source[3] } or { call.source[1], call.source[2] }
+  end
+  for _, hidden in ipairs({ false, true }) do
+    fzfp.run("foo", items, "bar", { keymaps = {}, confirm_all = false }, apply_func)
+    applied = {}
+    call.opts.actions["default"](accepted(hidden)) -- the note never came
+    check(
+      "fzf.reopen without its note"
+        .. (hidden and ", marks hidden" or "")
+        .. ": writes no marked row",
+      vim.deep_equal(applied, { 3 }),
+      vim.inspect(applied)
+    )
+  end
+
+  for name, rows in pairs({
+    ["another row"] = { 1 },
+    ["several rows"] = { 1, 3 },
+    ["no row"] = {},
+  }) do
+    fzfp.run("foo", items, "bar", { keymaps = {}, confirm_all = false }, apply_func)
+    applied = {}
+    call.opts.actions["ctrl-r"].fn({ call.source[3] })
+    call.opts.actions["default"](vim.tbl_map(function(i)
+      return call.source[i]
+    end, rows))
+    check(
+      "fzf.reopen, fzf accepts " .. name .. " than noted: writes nothing",
+      #applied == 0,
+      vim.inspect(applied)
+    )
+  end
+
+  fzfp.run("foo", items, "bar", { keymaps = {}, fzf = { fzf_bin = "/usr/bin/sk" } }, apply_func)
+  check(
+    "fzf.reopen with skim: its own action to drop the marks",
+    call.opts.actions["ctrl-r"].postfix == "+deselect-all+accept",
+    call.opts.actions["ctrl-r"].postfix
+  )
+  vim.wait(100)
 end
 
 print(string.format("\n=== %d passed, %d failed ===", pass, fail))

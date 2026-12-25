@@ -86,6 +86,22 @@ local function alt_a_toggles_all(cfg)
 end
 
 ---@internal
+--- The fzf action that drops every mark. "clear-selection", not "deselect-all": fzf's "deselect-all" only reaches
+--- the rows the query matches. skim has no "clear-selection"; its "deselect-all" is what it has.
+---@param cfg RP_Config
+---@return string
+local function drop_marks_action(cfg)
+  local bin = cfg.fzf and cfg.fzf.fzf_bin
+  if bin == nil then
+    local ok, config = pcall(require, "fzf-lua.config")
+    bin = ok and config.globals and config.globals.fzf_bin or nil
+  end
+  -- the file name, after either separator
+  local is_skim = type(bin) == "string" and bin:match("[^/\\]*$"):match("^sk") ~= nil
+  return is_skim and "deselect-all" or "clear-selection"
+end
+
+---@internal
 ---@param old string
 ---@param items RP_Match[]
 ---@param new_text string
@@ -207,7 +223,8 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
 
   -- The row under the cursor when the reopen key was pressed. fzf hands an
   -- action the marked rows, when there are any, so the key notes the cursor's
-  -- row first and then accepts.
+  -- row, drops the marks and then accepts. Should the note not arrive, the
+  -- accept is a plain <CR> and, without marks, reaches that one row only.
   local reopen_row ---@type string|nil
   local reopen_pressed = false
   local marked_all = false -- <M-a> was pressed in this picker
@@ -243,8 +260,12 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
       if reopen_pressed then
         reopen_pressed = false
         local it = match_of(reopen_row)
-        if it then
+        local count = selected and #selected or 0
+        if it and count == 1 and match_of(selected[1]) == it then
           apply_and_reopen(it)
+        elseif it or count > 0 then
+          -- what fzf accepted is not the row it noted: which one was meant is not known
+          notify.warn(require("replacer.messages").fmt(cfg, "reopen_unclear"))
         end
         return
       end
@@ -292,7 +313,7 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
       end,
       exec_silent = true,
       field_index = "{}",
-      postfix = "+accept",
+      postfix = "+" .. drop_marks_action(cfg) .. "+accept",
     },
     [key_filter] = function()
       if not refine_h then

@@ -175,6 +175,8 @@ where lazy.nvim installs.
 - `replace-picker-filter` — `<C-f>` in telescope with a floating `vim.ui.select` (ui.nvim's
   `vim_ui`) and with the command line one. Needs telescope.nvim, plenary.nvim and pickers.nvim.
 - `replace-fzf-reopen-cursor` — `<C-r>` in fzf-lua while rows are marked.
+- `replace-fzf-reopen-failed` — `<C-r>` when its silent step does not arrive: no marked row is
+  written.
 - `replace-fzf-mark-all` — `<M-a>` then `<CR>` in fzf-lua.
 - `replace-fzf-hidden-marks` / `replace-telescope-hidden-marks` — `<CR>` while the query hides
   the marked rows.
