@@ -187,6 +187,25 @@ for _, case in ipairs(cases) do
     write(path, valid)
     case.write()
     check(case.name .. ": and still saves a healthy one", read(path) ~= valid, read(path))
+    -- a refusal for another reason names that reason, not the older lib.nvim
+    local may_replace = require("replacer.util.may_replace")
+    local real_stat = vim.uv.fs_stat
+    vim.uv.fs_stat = function(p, ...)
+      local stat, err, code = real_stat(p, ...)
+      if stat and p == path then
+        stat.size = stat.size + 1
+      end
+      return stat, err, code
+    end
+    local ran, safe, _, why = pcall(may_replace, path, function()
+      return true
+    end)
+    vim.uv.fs_stat = real_stat
+    check(
+      case.name .. ": a short read is refused and says so",
+      ran and safe == false and tostring(why):find("short read", 1, true) ~= nil,
+      why
+    )
   end)
 end
 
