@@ -12,8 +12,6 @@ exist, unlike the `:Replace*` commands.
 | --- | --- |
 | `:ReplaceDebug inspect` | Buffer state: path, line count, filetype, encoding, and the byte and character lengths of the first five lines |
 | `:ReplaceDebug analyze <line> <pattern>` | Every literal, case-sensitive occurrence on that line, with byte *and* character offsets |
-| `:ReplaceDebug on` / `off` | Set or clear a flag. Nothing but `status` reads it: `:Replace` reports the same either way |
-| `:ReplaceDebug status` | Whether that flag is set |
 
 `inspect`/`analyze` open their result in a read-only viewer panel
 (`q`/`<Esc>` closes) rather than printing it, so it stays yankable. Write the

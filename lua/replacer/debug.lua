@@ -1,35 +1,13 @@
 ---@module 'replacer.debug'
 --- Debug utilities for troubleshooting replacer issues.
---- Usage: :ReplaceDebug {on|off|status|inspect|analyze <line> <pattern>}
----
---- `on`/`off` only set a flag that `status` reports: no other module reads it,
---- so they do not change what a `:Replace` run prints.
+--- Usage: :ReplaceDebug {inspect|analyze <line> <pattern>}
 
 local notify = require("replacer.util.notify")
 local usercmd = require("lib.nvim.bindings.usercmd")
 
 local M = {}
 
----@type boolean
-local debug_enabled = false
-
---- Enable debug mode
-function M.enable()
-  debug_enabled = true
-  notify.info("Debug mode ENABLED")
-end
-
---- Disable debug mode
-function M.disable()
-  debug_enabled = false
-  notify.info("Debug mode DISABLED")
-end
-
---- Get debug status
-function M.status()
-  notify.info(string.format("Debug: %s", debug_enabled and "ON" or "OFF"))
-  return debug_enabled
-end
+local USAGE = "Usage: :ReplaceDebug {inspect|analyze <line> <pattern>}"
 
 --- Inspect current buffer for debugging
 function M.inspect_buffer()
@@ -144,13 +122,7 @@ function M.register_command()
     local arg = opts.args or ""
     local cmd = arg:lower()
 
-    if cmd == "on" or cmd == "enable" then
-      M.enable()
-    elseif cmd == "off" or cmd == "disable" then
-      M.disable()
-    elseif cmd == "status" then
-      M.status()
-    elseif cmd == "inspect" then
+    if cmd == "inspect" then
       M.inspect_buffer()
     elseif cmd:match("^analyze%s+") then
       -- PRIN-25: `cmd` is case-folded for verb dispatch above; the search
@@ -164,15 +136,18 @@ function M.register_command()
       else
         notify.error("Usage: :ReplaceDebug analyze <line> <pattern>")
       end
+    elseif cmd == "" or cmd == "analyze" then
+      notify.info(USAGE)
     else
-      notify.info("Usage: :ReplaceDebug {on|off|status|inspect|analyze <line> <pattern>}")
+      -- also what the removed on/off/status subcommands end up in
+      notify.warn(string.format("Unknown :ReplaceDebug argument '%s'. %s", arg, USAGE))
     end
   end, {
     nargs = "*",
     complete = function()
-      return { "on", "off", "status", "inspect", "analyze" }
+      return { "inspect", "analyze" }
     end,
-    desc = "Inspect the buffer or analyze a line for replacer (on/off only set the flag status shows)",
+    desc = "Inspect the buffer or analyze a line for replacer",
   })
 end
 
