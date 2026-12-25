@@ -180,7 +180,8 @@ Keys other than <CR> are configurable via `keymaps` in setup(), see
         --glob=<pat>     (repeatable)        include glob pattern
         --exclude=<pat>  (repeatable)        exclude path/glob pattern
         --engine=<fzf|telescope>             override picker for this run
-        --context=<n>                        preview context lines
+        --context=<n>                        preview context lines (Telescope
+                                             preview only)
         --all                                non-interactive: apply to every match
         --dry                                plan only: show stats + diff, no writes
         --export=<path>                      write the planned diff (or .json) to a file
@@ -222,8 +223,8 @@ Keys other than <CR> are configurable via `keymaps` in setup(), see
 :ReplaceRoot[!] {old} {new} [--flags]
     Like |:Replace|, but the scope is always an auto-detected project root
     instead of a positional argument (see |replacer-root-detection|).
-    Prompts with |vim.ui.select()| when detection finds more than one
-    candidate directory. The bang form is shorthand for --all.
+    Prompts with a chooser (`ui.kit` select) when detection finds more than
+    one candidate directory. The bang form is shorthand for --all.
 
                                                                *:ReplaceUndo*
 :ReplaceUndo [id]
@@ -234,7 +235,8 @@ Keys other than <CR> are configurable via `keymaps` in setup(), see
 
                                                              *:ReplaceHistory*
 :ReplaceHistory
-    Open |vim.ui.select()| over the last 50 real applies (never dry-run/
+    Open a chooser (`ui.kit` select) over the last 50 real applies, or as
+    many as |replacer-config-history_max_entries| says (never dry-run/
     export/quickfix, which don't change anything). Picking an entry re-runs
     it via the interactive picker, unless the original run was --all. The
     scope means the buffer and directory the list was opened in; when that
@@ -415,7 +417,7 @@ Default configuration: >lua
       exclude = {},                      -- e.g. { "node_modules", "*.min.js" }
 
       -- Preview
-      preview_context = 3,               -- context lines in preview
+      preview_context = 3,               -- context lines (Telescope preview)
 
       -- ALL-mode confirmation / safety
       confirm_per_file = false,          -- see |replacer-confirm-per-file|
@@ -426,20 +428,25 @@ Default configuration: >lua
       lsp = false,                       -- see |replacer-soft-lsp-integration|
       stream = false,                    -- see |replacer-streaming|
       deps_popup = true,                 -- see |replacer-config-deps_popup|
+      history_max_entries = 50,          -- see |replacer-config-history_max_entries|
+      progress_throttle_ms = 100,        -- see |replacer-config-progress_throttle_ms|
+      tree = true,                       -- see |replacer-config-tree|
 
       -- Picker keymaps (buffer-local); see |replacer-mappings|
-      keymaps = {},
+      keymaps = {
+        toggle_select = "<Tab>",
+        toggle_select_prev = "<S-Tab>",
+        apply_all = "<C-a>",
+        replace_and_reopen = "<C-r>",
+        filter = "<C-f>",
+        quit = "<Esc>",
+      },
 
       -- Picker-specific options
-      fzf = {},                          -- extra fzf-lua options
-      telescope = {},                    -- extra telescope options
+      fzf = { winopts = { width = 0.85, height = 0.70 } },
+      telescope = { layout_config = { width = 0.85, height = 0.70 } },
     })
 <
-This example is not exhaustive of every default value (e.g. `messages` and
-`quiet` are omitted above since their defaults are `{}`/`false` respectively
-with nothing interesting to show inline) — see the per-option entries below
-and the relevant |replacer-advanced| subsection for anything not spelled out
-here.
 
 The native "vimgrep" backend has no external dependency and is used as an
 automatic fallback when ripgrep is not installed. In that mode `file_types`
@@ -590,7 +597,8 @@ preview_context~
     Type: integer
     Default: 3
 
-    Number of context lines shown around match in preview.
+    Number of context lines shown around the match in the Telescope preview.
+    The fzf-lua previewer does not use it.
 
                                             *replacer-config-default_scope*
 default_scope~
@@ -598,6 +606,37 @@ default_scope~
     Default: "%"
 
     Scope used when the command is invoked without one (e.g. :Replace foo bar).
+
+                                        *replacer-config-confirm_wide_scope*
+confirm_wide_scope~
+    Type: boolean
+    Default: false
+
+    Ask for confirmation before replacing all matches in a scope that is not
+    a single file, also when |replacer-config-confirm_all| is off.
+
+                                       *replacer-config-history_max_entries*
+history_max_entries~
+    Type: integer
+    Default: 50
+
+    How many past applies |:ReplaceHistory| keeps. 0 disables history.
+
+                                      *replacer-config-progress_throttle_ms*
+progress_throttle_ms~
+    Type: integer (milliseconds)
+    Default: 100
+
+    Minimum time between progress redraws while streaming ripgrep's output.
+
+                                                      *replacer-config-tree*
+tree~
+    Type: boolean or table
+    Default: true
+
+    "Replace in this file or folder" on a node of a tree view. true: in the
+    tree's menu and action list; { key = "<leader>r" }: on that key in the
+    tree buffer as well; false: not offered. See docs/api.md.
 
                                                    *replacer-config-filters*
 file_types~ globs~ exclude~
@@ -729,8 +768,7 @@ lualine / vanilla-statusline snippets.
 
 All keys below except <CR> are configurable: `require("replacer").setup({
 keymaps = { toggle_select=..., toggle_select_prev=..., apply_all=...,
-replace_and_reopen=..., quit=... } })`. Defaults shown match the previous
-hardcoded behavior exactly. which-key.nvim (if installed) shows labels for
+replace_and_reopen=..., filter=..., quit=... } })`. which-key.nvim (if installed) shows labels for
 these — see docs/BINDINGS.md for exactly which keys are visible to
 which-key per backend.
 
@@ -741,6 +779,7 @@ Telescope mappings:~
     <S-Tab>   Toggle selection, move backward              [keymaps.toggle_select_prev]
     <C-a>     Replace all matches at once (with confirmation) [keymaps.apply_all]
     <C-r>     Apply entry under cursor, reopen with the rest [keymaps.replace_and_reopen]
+    <C-f>     Filter the results (needs pickers.nvim)      [keymaps.filter]
     <Esc>     1st: switch to normal mode · 2nd (in normal mode): close [keymaps.quit]
 
                                                   *replacer-mappings-fzf*
@@ -750,6 +789,7 @@ fzf-lua mappings:~
     <S-Tab>   Toggle selection, move backward               [keymaps.toggle_select_prev]
     <C-a>     Replace all matches at once (with confirmation) [keymaps.apply_all]
     <C-r>     Apply entry under cursor, reopen with the rest [keymaps.replace_and_reopen]
+    <C-f>     Filter the results (needs pickers.nvim)      [keymaps.filter]
     <Esc>     1st: leave terminal-insert (fixed) · 2nd: close [keymaps.quit]
 
 ==============================================================================
@@ -758,8 +798,8 @@ fzf-lua mappings:~
                                                     *replacer-utf8-handling*
 UTF-8 Multi-Byte Characters~
 
-Replacer correctly handles UTF-8 multi-byte characters (umlauts, emoji, etc.)
-by converting character offsets to byte offsets internally.
+Replacer correctly handles UTF-8 multi-byte characters (umlauts, emoji, etc.):
+match positions are byte offsets, from the search through to the edit.
 
 Example with German umlauts: >vim
     :Replace "Müller" "Mueller" %
