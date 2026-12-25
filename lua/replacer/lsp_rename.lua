@@ -179,11 +179,8 @@ end
 ---@param bufnr integer
 ---@return string
 local function file_key(bufnr)
-  local name = vim.api.nvim_buf_get_name(bufnr):gsub("\\", "/")
-  if name == "" or name:find("^//") or name:find("^%a[%w+.-]+:") then
-    return bufnr .. "|" .. name
-  end
-  return require("lib.nvim.fs.normkey")(name)
+  local name = vim.api.nvim_buf_get_name(bufnr)
+  return require("replacer.util.file_key").of(name) or (bufnr .. "|" .. name)
 end
 
 ---@internal

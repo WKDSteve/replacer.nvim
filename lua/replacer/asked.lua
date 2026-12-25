@@ -13,6 +13,7 @@ function M.here()
   local api = vim.api
   local buf, cwd = api.nvim_get_current_buf(), vim.fn.getcwd()
   local name, tick = api.nvim_buf_get_name(buf), api.nvim_buf_get_changedtick(buf)
+  local is_asked = require("replacer.util.file_key").same_as(name)
   local GONE = "the buffer it was asked for was closed or renamed"
 
   return function(scope)
@@ -43,12 +44,8 @@ function M.here()
         path = path == "." and cwd or cwd .. "/" .. path
       end
       path = vim.fn.simplify(vim.fn.fnamemodify(path, ":p"))
-      -- the file as the buffer calls it: on Windows the separators may differ
-      if
-        name ~= ""
-        and vim.fs.normalize(path, { expand_env = false })
-          == vim.fs.normalize(name, { expand_env = false })
-      then
+      -- the file as the buffer calls it: the path may go through a linked folder
+      if is_asked(path) then
         path = name
       end
       roots, single_file = { path }, vim.fn.isdirectory(path) == 0
