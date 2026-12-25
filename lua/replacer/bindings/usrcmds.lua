@@ -36,6 +36,20 @@ M.REGISTRY = {
   { module = "replacer.fnames", commands = { "ReplaceFNames" }, needs_run = false },
 }
 
+---@internal
+---Why the module of some commands did not load or register, as one line.
+---@param err any
+---@return string
+local function reason(err)
+  local text = tostring(err)
+  -- a plugin manager can update this plugin and leave lib.nvim behind
+  local missing = text:match("module '(lib%.nvim[%w_.]*)'")
+  if missing then
+    return ("needs %s, which the installed lib.nvim does not have: update lib.nvim"):format(missing)
+  end
+  return (text:gsub("\n.*", ""))
+end
+
 ---Register every command in `REGISTRY`.
 ---
 ---Both the `require` and the `register()` call are pcall'd: `register()` is
@@ -43,7 +57,8 @@ M.REGISTRY = {
 ---`usercmd.create` and into ui.nvim), so a throw from either step must not
 ---abort the whole loop -- one feature module failing to load or register
 ---must not cost the user every command after it, including `:Replace`
----itself.
+---itself. What is missing is said, with the reason: without that a command would
+---just be unknown.
 ---@param run fun(request: table)  `replacer.run`
 ---@return string[] registered  Names of the commands that were created
 function M.setup(run)
@@ -51,12 +66,23 @@ function M.setup(run)
 
   for _, entry in ipairs(M.REGISTRY) do
     local ok, mod = pcall(require, entry.module)
+    local err = not ok and mod or nil
     if ok and type(mod) == "table" and type(mod.register) == "function" then
-      local ok_register = pcall(mod.register, entry.needs_run and run or nil)
-      if ok_register then
+      local ok_register, register_err = pcall(mod.register, entry.needs_run and run or nil)
+      if not ok_register then
+        err = register_err
+      else
         for _, name in ipairs(entry.commands) do
           registered[#registered + 1] = name
         end
+      end
+    end
+    if err ~= nil then
+      local ok_notify, notify = pcall(require, "replacer.util.notify")
+      if ok_notify then
+        notify.warn(
+          (":%s not available: %s"):format(table.concat(entry.commands, ", :"), reason(err))
+        )
       end
     end
   end
