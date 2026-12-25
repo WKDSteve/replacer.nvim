@@ -175,6 +175,7 @@ where lazy.nvim installs.
 - `replace-picker-filter` — `<C-f>` in telescope with a floating `vim.ui.select` (ui.nvim's
   `vim_ui`) and with the command line one. Needs telescope.nvim, plenary.nvim and pickers.nvim.
 - `replace-fzf-reopen-cursor` — `<C-r>` in fzf-lua while rows are marked.
+- `replace-fzf-mark-all` — `<M-a>` then `<CR>` in fzf-lua.
 - `replace-telescope` / `replace-fzf` — the picker as it is drawn: rows,
   preview with the match marked, the query, and every key up to the files.
   Needs telescope.nvim and plenary.nvim, or fzf-lua and fzf.

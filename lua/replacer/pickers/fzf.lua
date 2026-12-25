@@ -34,6 +34,22 @@ local function to_fzf_key(nvim_key)
 end
 
 ---@internal
+--- Whether <M-a> is still "toggle-all" in this fzf-lua: neither the user's setup nor replacer's options bind it
+--- to something else.
+---@param cfg RP_Config
+---@return boolean
+local function alt_a_toggles_all(cfg)
+  local own = cfg.fzf and cfg.fzf.keymap and cfg.fzf.keymap.fzf and cfg.fzf.keymap.fzf["alt-a"]
+  if own == nil then
+    local ok, config = pcall(require, "fzf-lua.config")
+    if ok and config.globals and config.globals.keymap and config.globals.keymap.fzf then
+      own = config.globals.keymap.fzf["alt-a"]
+    end
+  end
+  return own == nil or own == "toggle-all"
+end
+
+---@internal
 ---@param old string
 ---@param items RP_Match[]
 ---@param new_text string
@@ -158,6 +174,33 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
   -- row first and then accepts.
   local reopen_row ---@type string|nil
   local reopen_pressed = false
+  local marked_all = false -- <M-a> was pressed in this picker
+
+  --- Ask with the same dialog as apply_all, then apply or end the session.
+  ---@param chosen RP_Match[]
+  ---@param message string  "confirm_all" or "confirm_marked"
+  local function confirm_and_apply(chosen, message)
+    local messages = require("replacer.messages")
+    local fileset, fc = {}, 0
+    for _, it in ipairs(chosen) do
+      if not fileset[it.path] then
+        fileset[it.path] = true
+        fc = fc + 1
+      end
+    end
+    common.session_hold(rstate)
+    confirm.open({
+      question = messages.fmt(cfg, message, #chosen, fc),
+      on_answer = function(yes)
+        if not yes then
+          messages.info(cfg, messages.fmt(cfg, "cancelled"))
+          common.session_end(rstate)
+          return
+        end
+        apply_func(chosen, new_text, cfg.write_changes, common.session_result(rstate, cfg))
+      end,
+    })
+  end
 
   local actions = {
     ["default"] = function(selected)
@@ -179,43 +222,24 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
       if #chosen == 0 then
         return
       end
+      -- Every match at once is what apply_all asks about: <M-a> then <CR>, or every row marked another way.
+      if cfg.confirm_all and #chosen > 1 and (marked_all or #chosen == #items) then
+        confirm_and_apply(chosen, #chosen == #items and "confirm_all" or "confirm_marked")
+        return
+      end
       common.session_hold(rstate)
       apply_func(chosen, new_text, cfg.write_changes, common.session_result(rstate, cfg))
     end,
     [key_all] = function()
       local all = {} ---@type RP_Match[]
       for _, s in ipairs(source) do
-        local id = s:match("\t(ID%d+)$")
-        local it = id and idmap[id] or nil
-        if it then
-          all[#all + 1] = it
-        end
+        all[#all + 1] = match_of(s)
       end
       if #all == 0 then
         return
       end
       if cfg.confirm_all then
-        local messages = require("replacer.messages")
-        local fileset = {}
-        for _, it in ipairs(all) do
-          fileset[it.path] = true
-        end
-        local fc = 0
-        for _ in pairs(fileset) do
-          fc = fc + 1
-        end
-        common.session_hold(rstate)
-        confirm.open({
-          question = messages.fmt(cfg, "confirm_all", #all, fc),
-          on_answer = function(yes)
-            if not yes then
-              messages.info(cfg, messages.fmt(cfg, "cancelled"))
-              common.session_end(rstate)
-              return
-            end
-            apply_func(all, new_text, cfg.write_changes, common.session_result(rstate, cfg))
-          end,
-        })
+        confirm_and_apply(all, "confirm_all")
         return
       end
       common.session_hold(rstate)
@@ -246,6 +270,24 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
       end)
     end,
   }
+
+  -- <M-a> is fzf-lua's "toggle-all". It stays that, and says so here, so that <CR> can ask before it writes
+  -- every match the query showed. Not when the key is one of replacer's own or bound to something else.
+  if
+    actions["alt-a"] == nil
+    and key_next ~= "alt-a"
+    and key_prev ~= "alt-a"
+    and alt_a_toggles_all(cfg)
+  then
+    actions["alt-a"] = {
+      fn = function()
+        marked_all = true
+      end,
+      exec_silent = true,
+      prefix = "toggle-all",
+      field_index = "{q} {n}",
+    }
+  end
 
   local base = {
     prompt = current_prompt(),

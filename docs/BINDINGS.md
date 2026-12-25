@@ -82,6 +82,11 @@ via `require("replacer").setup({ keymaps = { ... } })`, see
 `replace_and_reopen` takes the entry under the cursor, also while other entries
 are marked. The reopened list starts without marks and with an empty query.
 
+With `confirm_all` (the default), `<CR>` asks first, with the dialog of
+`<C-a>`, when it would write more than one entry and either every entry of the
+list or what fzf-lua's `<M-a>` (`toggle-all`) marked. Marking entries one by
+one does not ask, unless that marks the whole list. The dialog starts on "No".
+
 `replace_and_reopen` defaults to a modifier key (`<C-r>`), not a bare letter
 like `r`: both pickers' query line is live text input, so a bare letter
 would swallow that character instead of reaching the search box.
