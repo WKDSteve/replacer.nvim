@@ -16,6 +16,7 @@ local M = {}
 M.DEFAULTS = {
   confirm_all = "Apply ALL %d spot(s) across %d file(s)?",
   confirm_all_short = "Apply replacement to ALL %d spot(s)?", -- no file count available at the call site
+  confirm_marked = "Apply %d marked spot(s) across %d file(s)?",
   cancelled = "cancelled",
   result = "%d spot(s) in %d file(s)",
   no_matches = "no matches found",

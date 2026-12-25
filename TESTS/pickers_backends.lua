@@ -933,6 +933,66 @@ do
   vim.wait(100)
 end
 
+--------------------------------------------------------------------------------
+-- <M-a> then <CR>: asks before it writes every match
+--------------------------------------------------------------------------------
+do
+  local applied = {}
+  local function apply_func(chosen, _, _, on_result)
+    applied[#applied + 1] = chosen
+    if on_result then
+      on_result(1, #chosen)
+    end
+  end
+  local items = {}
+  for i = 1, 3 do
+    items[i] =
+      { id = i, path = tmp .. "/a.txt", lnum = i, col0 = 0, old = "foo", line = "foo " .. i }
+  end
+  local call
+  package.loaded["fzf-lua"] = {
+    fzf_exec = function(source, opts)
+      call = { source = source, opts = opts }
+    end,
+  }
+  local fzfp = require("replacer.pickers.fzf")
+  fzfp.run("foo", items, "bar", { keymaps = {}, confirm_all = true }, apply_func)
+  local all = { call.source[1], call.source[2], call.source[3] }
+  answer_with = false
+  call.opts.actions["default"](all)
+  check("fzf.default, every row: asks, and no writes nothing", #applied == 0, vim.inspect(applied))
+  answer_with = true
+  call.opts.actions["default"](all)
+  check("fzf.default, every row: yes applies them", #applied == 1 and #applied[1] == 3)
+  answer_with = false
+  call.opts.actions["default"]({ all[1], all[2] })
+  check("fzf.default, two of three marked by hand: no question", #applied == 2 and #applied[2] == 2)
+  local alt_a = call.opts.actions["alt-a"]
+  check("fzf.actions: alt-a keeps toggle-all and notes it", alt_a and alt_a.prefix == "toggle-all")
+  if alt_a then
+    alt_a.fn()
+    call.opts.actions["default"]({ all[1], all[2] })
+    check("fzf.default after alt-a, a part of the list: asks too", #applied == 2, #applied)
+  end
+  answer_with = nil
+
+  fzfp.run("foo", items, "bar", { keymaps = {}, confirm_all = false }, apply_func)
+  local before = #applied
+  call.opts.actions["default"](all)
+  check("fzf.default, confirm_all off: no question", #applied == before + 1)
+  fzfp.run(
+    "foo",
+    items,
+    "bar",
+    { keymaps = {}, fzf = { keymap = { fzf = { ["alt-a"] = "ignore" } } } },
+    apply_func
+  )
+  check(
+    "fzf.actions: alt-a bound to something else is left alone",
+    call.opts.actions["alt-a"] == nil
+  )
+end
+
 print(string.format("\n=== %d passed, %d failed ===", pass, fail))
 if fail > 0 then
   vim.cmd("cquit 1")

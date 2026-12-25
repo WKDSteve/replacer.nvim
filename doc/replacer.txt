@@ -491,7 +491,8 @@ confirm_all~
     Type: boolean
     Default: true
 
-    Ask for confirmation before replacing all matches at once.
+    Ask for confirmation before replacing all matches at once: <C-a>, --all, and
+    in fzf-lua also <CR> after <M-a> (toggle-all) or with every entry marked.
 
                                                     *replacer-config-hidden*
 hidden~
@@ -790,6 +791,7 @@ gone.
                                                   *replacer-mappings-fzf*
 fzf-lua mappings:~
     <CR>      Apply replacement to selected entries (fixed)
+    <M-a>     Toggle all (fzf-lua); <CR> then asks, see |replacer-config-confirm_all|
     <Tab>     Toggle selection                             [keymaps.toggle_select]
     <S-Tab>   Toggle selection, move backward               [keymaps.toggle_select_prev]
     <C-a>     Replace all matches at once (with confirmation) [keymaps.apply_all]
@@ -988,6 +990,7 @@ config.quiet = true (warnings/errors always show): >lua
     Key                   Default                                    Args~
     confirm_all           "Apply ALL %d spot(s) across %d file(s)?"   spots, files
     confirm_all_short     "Apply replacement to ALL %d spot(s)?"      spots
+    confirm_marked        "Apply %d marked spot(s) across %d file(s)?" spots, files
     cancelled             "cancelled"                                -
     result                "%d spot(s) in %d file(s)"                 spots, files
     no_matches            "no matches found"                         -
