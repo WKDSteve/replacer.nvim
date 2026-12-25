@@ -70,6 +70,9 @@ See `.github/workflows/ci.yml` for the CI call.
 - `asked_linked_path_spec.lua` — a path through a linked folder is the file of
   its buffer: `:ReplaceHistory`, `:ReplaceBatch` and `:Surround` replace
   nothing when that buffer was closed or changed before the answer.
+- `link_named_rename_spec.lua` — `:ReplaceFNames` while a file is open under the
+  name of a link to its folder, as Windows leaves it: unsaved changes, two
+  buffers of one file, a rename that fails.
 - `tree_action_spec.lua` — the action `replacer.replace` at
   `lib.nvim.tree.registry`: what `setup()` registers (`tree` option, key,
   `false`), the two questions and the `:Replace` it runs on a node.

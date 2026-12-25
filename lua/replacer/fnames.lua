@@ -18,9 +18,7 @@
 
 local notify = require("replacer.util.notify")
 
-local bufnr_exact = require("replacer.util.buffer").exact
-
-local IS_WIN = vim.fn.has("win32") == 1
+local moved_buffers = require("replacer.util.moved_buffers")
 
 local M = {}
 
@@ -157,36 +155,9 @@ end
 -- Apply
 --------------------------------------------------------------------------------
 
----@internal
---- A path to compare with another one: on Windows a buffer is named with "\", a
---- collected path mixes both separators.
----@param path string
----@return string
-local function comparable(path)
-  return IS_WIN and (path:gsub("\\", "/")) or path
-end
-
----@internal
---- Give a buffer the new name of its file. Vim takes a renamed buffer for one that
---- was never read from that file and refuses `:w` (E13), so it is read again under
---- its new name -- unless it holds unsaved edits, which stay as they are.
----@param bufnr integer
----@param path string
-local function follow_rename(bufnr, path)
-  if not pcall(vim.api.nvim_buf_set_name, bufnr, path) then
-    return
-  end
-  local bo = vim.bo[bufnr]
-  if vim.api.nvim_buf_is_loaded(bufnr) and not bo.modified and bo.buftype == "" then
-    pcall(vim.api.nvim_buf_call, bufnr, function()
-      vim.cmd("silent! keepalt edit")
-    end)
-  end
-end
-
---- Perform the renames. A renamed file's own loaded buffer follows; for a renamed
---- directory, every loaded buffer whose path was under the old directory is
---- rewritten to the new prefix.
+--- Perform the renames. The buffers of a renamed file follow; for a renamed
+--- directory, so does every buffer of a file below it. One that cannot is named
+--- in `errors`.
 ---@param matches RP_FNameMatch[]
 ---@return integer renamed, string[] errors
 function M.apply(matches)
@@ -200,6 +171,9 @@ function M.apply(matches)
   local renamed = 0
   ---@type string[]
   local errors = {}
+  -- what the folders of the names lead to; only a renamed folder changes that
+  ---@type table<string, string>
+  local folders = {}
 
   for _, m in ipairs(matches) do
     local uv = vim.uv or vim.loop
@@ -227,26 +201,15 @@ function M.apply(matches)
       end
     end
 
+    -- looked up before the rename: the path is gone afterwards
+    local plan = moved_buffers.plan(m.old_path, m.new_path, folders)
     local ok_rename, err = uv.fs_rename(m.old_path, m.new_path)
     if ok_rename then
       renamed = renamed + 1
       if m.is_dir then
-        local old_dir = comparable(m.old_path)
-        local old_prefix, new_prefix = old_dir .. "/", m.new_path .. "/"
-        for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-          local name = comparable(vim.api.nvim_buf_get_name(bufnr))
-          if name == old_dir then
-            follow_rename(bufnr, m.new_path)
-          elseif name:sub(1, #old_prefix) == old_prefix then
-            follow_rename(bufnr, new_prefix .. name:sub(#old_prefix + 1))
-          end
-        end
-      else
-        local bufnr = bufnr_exact(m.old_path)
-        if bufnr ~= -1 then
-          follow_rename(bufnr, m.new_path)
-        end
+        folders = {}
       end
+      vim.list_extend(errors, moved_buffers.follow(plan))
     else
       errors[#errors + 1] =
         string.format("%s -> %s failed (%s)", m.old_path, m.new_path, tostring(err))
