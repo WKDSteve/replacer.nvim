@@ -320,6 +320,13 @@ Keys other than <CR> are configurable via `keymaps` in setup(), see
     live as either line changes (hl_group "ReplacerTarget"). Close with
     <Esc> or q.
 
+                                                              *:ReplaceDebug*
+:ReplaceDebug {inspect|analyze {line} {pattern}}
+    Developer utility, registered by setup(). `inspect` reports the state of
+    the current buffer (path, line count, filetype, encoding, line lengths);
+    `analyze` lists every literal, case-sensitive occurrence of {pattern} on
+    line {line} with byte and character offsets.
+
                                                                  *:Surround*
                                                                      *:Wrap*
 :[range]Surround[!] {pattern} [delim] [scope] [--flags]
@@ -1191,6 +1198,9 @@ replacer.run({request})
     The legacy positional form replacer.run({old}, {new}, {scope}, {all}) is
     still accepted and normalised into the above.
 
+    An optional `on_end(data)` field is called once when the run is over, with
+    the same data as |ReplacerDone|.
+
     Returns:~
         nil
 
@@ -1206,6 +1216,25 @@ replacer.run({request})
 
     docs/api.md additionally documents require("replacer.config").resolve()
     and require("replacer.hooks").on()/clear().
+
+                                                              *ReplacerDone*
+User ReplacerDone~
+    Fired exactly once when a run is over, however it ended (for an
+    interactive run: after the picker session, every reopen and the apply).
+    `args.data` holds:
+        reason   "applied", "cancelled", "no_matches", "plan", "quickfix",
+                 "no_scope", "no_picker" or "error"
+        applied  true when at least one spot was written
+        files    files changed by this run
+        spots    spots changed by this run
+        old      searched text
+        new      replacement
+    The event is scheduled to a later tick. Example: >lua
+        vim.api.nvim_create_autocmd("User", {
+          pattern = "ReplacerDone",
+          callback = function(args) print(args.data.reason) end,
+        })
+<
 
                                                   *replacer.config.get()*
 require("replacer.config").get()
