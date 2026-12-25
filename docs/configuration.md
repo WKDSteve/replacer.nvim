@@ -105,6 +105,7 @@ verbatim rather than raising.
 | `confirm_all` | `Apply ALL %d spot(s) across %d file(s)?` | spots, files |
 | `confirm_all_short` | `Apply replacement to ALL %d spot(s)?` | spots |
 | `confirm_marked` | `Apply %d marked spot(s) across %d file(s)?` | spots, files |
+| `marked_hidden` | `%d marked spot(s) hidden by the query, nothing replaced` | spots |
 | `cancelled` | `cancelled` | — |
 | `result` | `%d spot(s) in %d file(s)` | spots, files |
 | `no_matches` | `no matches found` | — |

@@ -993,6 +993,50 @@ do
   )
 end
 
+--------------------------------------------------------------------------------
+-- <CR> while the query matches nothing: the marked rows are not on screen
+--------------------------------------------------------------------------------
+do
+  local applied = {}
+  local function apply_func(chosen, _, _, on_result)
+    applied[#applied + 1] = chosen
+    if on_result then
+      on_result(1, #chosen)
+    end
+  end
+  local items = {}
+  for i = 1, 3 do
+    items[i] =
+      { id = i, path = tmp .. "/a.txt", lnum = i, col0 = 0, old = "foo", line = "foo " .. i }
+  end
+  local call
+  package.loaded["fzf-lua"] = {
+    fzf_exec = function(source, opts)
+      call = { source = source, opts = opts }
+    end,
+  }
+  local fzfp = require("replacer.pickers.fzf")
+  fzfp.run("foo", items, "bar", { keymaps = {}, confirm_all = false }, apply_func)
+  local system, asked = vim.system, nil
+  local code = 1
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.system = function(cmd)
+    asked = cmd
+    return {
+      wait = function()
+        return { code = code }
+      end,
+    }
+  end
+  call.opts.actions["default"]({ call.source[1] }, { last_query = "zzzz" })
+  check("fzf.default, query matches nothing: writes nothing", #applied == 0, vim.inspect(applied))
+  check("fzf.default: fzf itself is asked", asked ~= nil and vim.tbl_contains(asked, "--filter"))
+  code = 0
+  call.opts.actions["default"]({ call.source[1] }, { last_query = "foo" })
+  check("fzf.default, query matches a row: writes as before", #applied == 1)
+  vim.system = system
+end
+
 print(string.format("\n=== %d passed, %d failed ===", pass, fail))
 if fail > 0 then
   vim.cmd("cquit 1")
