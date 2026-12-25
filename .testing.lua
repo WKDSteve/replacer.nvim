@@ -95,6 +95,8 @@ return {
           why = "the specs shell out to the real rg (searches, rg --version, rg --type-list)",
         },
       },
+      -- every night the suite once with the temp folder behind a link (.github/workflows/linked-tmp.yml)
+      linked_tmp = true,
     },
     steps = {
       ["workflow-in-sync"] = { preset = "workflow-in-sync" },
