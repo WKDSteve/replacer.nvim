@@ -179,7 +179,9 @@ do
 
   -- replace_and_reopen ("<C-r>" -> "ctrl-r"): applies the one item, then
   -- schedules a fresh run() with the rest.
-  call1.opts.actions["ctrl-r"]({ call1.source[1] })
+  -- the key notes the row under the cursor, then accepts: fzf-lua runs the default action
+  call1.opts.actions["ctrl-r"].fn({ call1.source[1] })
+  call1.opts.actions["default"]({ call1.source[1] })
   check(
     "fzf.actions.reopen: applies the single selected item",
     #applied == 4 and applied[4].chosen[1].id == 1
@@ -714,7 +716,8 @@ do
   c = fzf_calls[#fzf_calls]
   local n_before = #fzf_calls
   c.opts.winopts.on_close()
-  c.opts.actions["ctrl-r"]({ c.source[1] })
+  c.opts.actions["ctrl-r"].fn({ c.source[1] })
+  c.opts.actions["default"]({ c.source[1] })
   pending[#pending](1, 1)
   vim.wait(200, function()
     return #fzf_calls > n_before
@@ -889,6 +892,45 @@ do
   p.__maps["<Esc>"]["n"](p.__buf)
   settle()
   check("telescope session: the reopened picker closes -> on_close fires once", closes == 1, closes)
+end
+
+--------------------------------------------------------------------------------
+-- <C-r> with marked rows: the row under the cursor, not the first marked one
+--------------------------------------------------------------------------------
+do
+  local applied = {}
+  local function apply_func(chosen, _, _, on_result)
+    applied[#applied + 1] = chosen
+    if on_result then
+      on_result(1, #chosen)
+    end
+  end
+  local items = {}
+  for i = 1, 3 do
+    items[i] =
+      { id = i, path = tmp .. "/a.txt", lnum = i, col0 = 0, old = "foo", line = "foo " .. i }
+  end
+  local call
+  package.loaded["fzf-lua"] = {
+    fzf_exec = function(source, opts)
+      call = { source = source, opts = opts }
+    end,
+  }
+  local fzfp = require("replacer.pickers.fzf")
+  fzfp.run("foo", items, "bar", { keymaps = {}, confirm_all = false }, apply_func)
+  local reopen = call.opts.actions["ctrl-r"]
+  if type(reopen) == "table" then
+    reopen.fn({ call.source[3] }) -- the cursor's row
+    call.opts.actions["default"]({ call.source[1] }) -- what fzf hands over: the marked rows
+  else
+    reopen({ call.source[1] })
+  end
+  check(
+    "fzf.reopen with marks: applies the row under the cursor",
+    #applied == 1 and #applied[1] == 1 and applied[1][1].id == 3,
+    vim.inspect(applied)
+  )
+  vim.wait(100)
 end
 
 print(string.format("\n=== %d passed, %d failed ===", pass, fail))

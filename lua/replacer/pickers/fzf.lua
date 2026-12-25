@@ -118,19 +118,63 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
   local key_reopen = to_fzf_key(keys.replace_and_reopen or "<C-r>")
   local key_filter = to_fzf_key(keys.filter or "<C-f>")
 
+  ---@param line string|table|nil  a row as fzf hands it over
+  ---@return RP_Match|nil
+  local function match_of(line)
+    local s = type(line) == "table" and line[1] or line
+    local id = (type(s) == "string") and s:match("\t(ID%d+)$") or nil
+    return id and idmap[id] or nil
+  end
+
+  --- Apply the entry under the cursor and reopen with the rest.
+  ---@param it RP_Match
+  local function apply_and_reopen(it)
+    -- The session goes on in the reopened picker (or ends below).
+    common.session_hold(rstate)
+    apply_func({ it }, new_text, cfg.write_changes, function(files, spots)
+      common.notify_result(files, spots, cfg)
+    end)
+
+    local remaining = {} ---@type RP_Match[]
+    for _, other in ipairs(items) do
+      if other.id ~= it.id then
+        remaining[#remaining + 1] = other
+      end
+    end
+    if #remaining == 0 then
+      notify.info("no more matches")
+      common.session_end(rstate)
+      return
+    end
+    rstate.original = common.without(rstate.original, it.id)
+    -- Reopen after this picker instance finishes closing.
+    vim.schedule(function()
+      run(old, remaining, new_text, cfg, apply_func, rstate)
+    end)
+  end
+
+  -- The row under the cursor when the reopen key was pressed. fzf hands an
+  -- action the marked rows, when there are any, so the key notes the cursor's
+  -- row first and then accepts.
+  local reopen_row ---@type string|nil
+  local reopen_pressed = false
+
   local actions = {
     ["default"] = function(selected)
+      if reopen_pressed then
+        reopen_pressed = false
+        local it = match_of(reopen_row)
+        if it then
+          apply_and_reopen(it)
+        end
+        return
+      end
       if not selected or #selected == 0 then
         return
       end
       local chosen = {} ---@type RP_Match[]
       for _, line in ipairs(selected) do
-        local s = type(line) == "table" and line[1] or line
-        local id = (type(s) == "string") and s:match("\t(ID%d+)$") or nil
-        local it = id and idmap[id] or nil
-        if it then
-          chosen[#chosen + 1] = it
-        end
+        chosen[#chosen + 1] = match_of(line)
       end
       if #chosen == 0 then
         return
@@ -177,40 +221,14 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
       common.session_hold(rstate)
       apply_func(all, new_text, cfg.write_changes, common.session_result(rstate, cfg))
     end,
-    [key_reopen] = function(selected)
-      if not selected or #selected == 0 then
-        return
-      end
-      local s = type(selected[1]) == "table" and selected[1][1] or selected[1]
-      local id = (type(s) == "string") and s:match("\t(ID%d+)$") or nil
-      local it = id and idmap[id] or nil
-      if not it then
-        return
-      end
-
-      -- The session goes on in the reopened picker (or ends below).
-      common.session_hold(rstate)
-      apply_func({ it }, new_text, cfg.write_changes, function(files, spots)
-        common.notify_result(files, spots, cfg)
-      end)
-
-      local remaining = {} ---@type RP_Match[]
-      for _, other in ipairs(items) do
-        if other.id ~= it.id then
-          remaining[#remaining + 1] = other
-        end
-      end
-      if #remaining == 0 then
-        notify.info("no more matches")
-        common.session_end(rstate)
-        return
-      end
-      rstate.original = common.without(rstate.original, it.id)
-      -- Reopen after this picker instance finishes closing.
-      vim.schedule(function()
-        run(old, remaining, new_text, cfg, apply_func, rstate)
-      end)
-    end,
+    [key_reopen] = {
+      fn = function(rows)
+        reopen_row, reopen_pressed = rows[1], true
+      end,
+      exec_silent = true,
+      field_index = "{}",
+      postfix = "+accept",
+    },
     [key_filter] = function()
       if not refine_h then
         notify.warn("result filtering needs pickers.nvim (pickers.refine) — not installed")

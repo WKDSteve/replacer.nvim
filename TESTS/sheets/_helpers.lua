@@ -120,6 +120,38 @@ function _G.files()
   return table.concat(out, "|")
 end
 
+---Six matches in one file, and a count of the runs that ended (`User ReplacerDone`) since.
+function _G.six_matches()
+  _G.sandbox()
+  local lines = {}
+  for i = 1, 6 do
+    lines[i] = "foo item" .. i
+  end
+  _G.put("a.txt", table.concat(lines, "\n") .. "\n")
+  _G.ended = 0
+  if not _G.ended_autocmd then
+    _G.ended_autocmd = vim.api.nvim_create_autocmd("User", {
+      pattern = "ReplacerDone",
+      callback = function()
+        _G.ended = _G.ended + 1
+      end,
+    })
+  end
+end
+
+---The numbers of the lines of `six_matches` that were replaced, "1 4".
+---@return string
+function _G.changed()
+  local out, i = {}, 0
+  for line in _G.get("a.txt"):gmatch("[^\n]+") do
+    i = i + 1
+    if line:find("^bar ") then
+      out[#out + 1] = i
+    end
+  end
+  return table.concat(out, " ")
+end
+
 ---How many rows of the drawn screen hold `text` (plain).
 ---@param text string
 ---@return integer
