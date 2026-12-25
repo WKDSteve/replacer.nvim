@@ -68,7 +68,7 @@ See `.github/workflows/ci.yml` for the CI call.
   text: a server that spells a linked folder in its own way, an answer for an
   unknown file, a failed edit, a later spot of a rename already done.
 - `asked_linked_path_spec.lua` — a path through a linked folder is the file of
-  its buffer: `:ReplaceHistory` and `:ReplaceBatch` replace
+  its buffer: `:ReplaceHistory`, `:ReplaceBatch` and `:Surround` replace
   nothing when that buffer was closed or changed before the answer.
 - `tree_action_spec.lua` — the action `replacer.replace` at
   `lib.nvim.tree.registry`: what `setup()` registers (`tree` option, key,

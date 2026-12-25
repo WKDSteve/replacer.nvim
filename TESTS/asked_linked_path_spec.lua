@@ -98,6 +98,16 @@ local questions = {
     end,
     done = "bar 1|bar 2",
   },
+  surround = {
+    -- the delimiter comes before the scope: without one the scope is the configured default
+    ask = function()
+      require("replacer").setup({ confirm_all = false, default_scope = scope })
+      vim.cmd("Surround! foo")
+    end,
+    done = "*foo* 1|*foo* 2",
+    -- without a range it wraps what is there with the answer, a change is no reason to refuse
+    not_asked = "buffer changed",
+  },
 }
 
 local meanwhile = {
