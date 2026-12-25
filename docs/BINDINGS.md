@@ -88,8 +88,11 @@ clause — *path contains*, *content excludes*, … — that narrows the match
 list; clauses stack and are removable, a term in `/…/` is a Lua pattern.
 It is backed by [pickers.nvim](https://github.com/WKDSteve/pickers.nvim)'s
 `pickers.refine` module: **with pickers.nvim not installed the key reports
-that and does nothing else.** On Telescope the list refreshes in place; on
-fzf-lua the picker reopens with the filtered set. The active filter shows in
+that and does nothing else.** On Telescope the list refreshes in place. A
+`vim.ui.select` or `vim.ui.input` in a floating window takes the focus and
+Telescope closes its picker for that; it is then opened again with the filtered
+list (the unchanged one after a cancel) and the same query, without the
+selection marks. On fzf-lua the picker always reopens with the filtered set. The active filter shows in
 the prompt title (`Select matches — path~src · ¬content~test (42/380)`).
 
 **which-key:** if [which-key.nvim](https://github.com/folke/which-key.nvim) is
