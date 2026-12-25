@@ -67,7 +67,7 @@ a config change — see [commands.md](commands.md).
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `preview_context` | integer | `3` | Context lines shown around a hit in the preview |
+| `preview_context` | integer | `3` | Context lines shown around a hit in the Telescope preview; the fzf-lua previewer does not use it |
 | `progress_style` | `"auto"｜"notify"｜"statusline"｜"fidget"｜"float"｜"kit"` | `"auto"` | See [progress-indicator.md](progress-indicator.md) |
 | `progress_throttle_ms` | integer | `100` | Minimum time between progress redraws while streaming ripgrep's stdout. Raise it if a notify backend that cannot replace in place floods you |
 | `quiet` | boolean | `false` | Suppress routine info-level notifications. Warnings and errors always show |
