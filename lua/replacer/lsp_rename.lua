@@ -87,6 +87,25 @@ local function is_whole_identifier(match, line)
 end
 
 ---@internal
+--- The match stood as a whole word in the line it was found in and is part of a longer one now: an earlier rename of
+--- this run (per file, or out of a picker) has reached it, `foo` is the start of `foox`.
+---@param match RP_Match
+---@return boolean
+local function renamed_before(match)
+  if not match.line or not M.looks_like_identifier(match.old) then
+    return false
+  end
+  local ok, bufnr = pcall(vim.fn.bufadd, match.path)
+  if not ok or bufnr == 0 or not vim.api.nvim_buf_is_loaded(bufnr) then
+    return false
+  end
+  local line = vim.api.nvim_buf_get_lines(bufnr, match.lnum - 1, match.lnum, false)[1] or ""
+  return line:sub(match.col0 + 1, match.col0 + #match.old) == match.old
+    and is_whole_identifier(match, match.line)
+    and not is_whole_identifier(match, line)
+end
+
+---@internal
 --- Column of byte `col0` in the unit the server counts in.
 ---@param line string
 ---@param col0 integer
@@ -279,6 +298,16 @@ local track_ns = vim.api.nvim_create_namespace("replacer.lsp_rename")
 ---@return RP_Match[] lsp_renamed, RP_Match[] fallback, RP_Match[] held
 ---@see replacer.apply.apply_matches
 function M.try_rename_batch(items, new_text, timeout_ms)
+  ---@type RP_Match[], RP_Match[], RP_Match[]
+  local lsp_renamed, fallback, held = {}, {}, {}
+  items = vim.tbl_filter(function(it)
+    if renamed_before(it) then
+      held[#held + 1] = it
+      return false
+    end
+    return true
+  end, items)
+
   local pending, closed = #items, false
   local found = {}
   for i, it in ipairs(items) do
@@ -308,8 +337,6 @@ function M.try_rename_batch(items, new_text, timeout_ms)
     end
   end
 
-  ---@type RP_Match[], RP_Match[], RP_Match[]
-  local lsp_renamed, fallback, held = {}, {}, {}
   if #order == 0 then
     return lsp_renamed, vim.list_extend(fallback, items), held
   end
