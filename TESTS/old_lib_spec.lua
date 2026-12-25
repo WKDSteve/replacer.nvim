@@ -38,7 +38,6 @@ end
 local function without(name, err)
   said = {}
   package.loaded["replacer.fnames"] = nil
-  package.loaded["replacer.util.moved_buffers"] = nil
   local kept = package.loaded[name]
   package.loaded[name] = nil
   package.preload[name] = function()
@@ -51,7 +50,7 @@ local function without(name, err)
   return registered
 end
 
-local MISSING = "lib.nvim.fs.entry_key"
+local MISSING = "lib.nvim.fs.moved_buffers"
 local registered = without(MISSING, ("module '%s' not found:\n\tno field"):format(MISSING))
 check("old lib: every other command is there", #registered == #usrcmds.names() - 1, registered)
 check("old lib: :Replace is one of them", vim.fn.exists(":Replace") == 2)
@@ -63,14 +62,13 @@ check("old lib: ... which module", text:find(MISSING, 1, true) ~= nil, text)
 check("old lib: ... what to do", text:find("update lib.nvim", 1, true) ~= nil, text)
 check("old lib: ... in one line", not text:find("\n", 1, true), text)
 
-without("replacer.util.moved_buffers", "something else\nand its trace")
+without("replacer.fnames", "something else\nand its trace")
 text = said[1] or ""
 check("another error: its first line is said", text:find("something else", 1, true) ~= nil, said)
 check("another error: lib.nvim is not blamed", not text:find("lib.nvim", 1, true), said)
 
 said = {}
 package.loaded["replacer.fnames"] = nil
-package.loaded["replacer.util.moved_buffers"] = nil
 registered = usrcmds.setup(run)
 check("nothing is missing: every command is there", #registered == #usrcmds.names(), registered)
 check("nothing is missing: nothing is said", #said == 0, said)
