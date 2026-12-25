@@ -10,14 +10,14 @@ exist, unlike the `:Replace*` commands.
 
 | | |
 | --- | --- |
-| `:ReplaceDebug on` / `off` | Verbose diagnostics, including hex dumps on a mismatch |
-| `:ReplaceDebug status` | Whether debug mode is currently on |
-| `:ReplaceDebug inspect` | Buffer state: path, line count, filetype, encoding, per-line byte lengths |
-| `:ReplaceDebug analyze <line> <pattern>` | Every occurrence on that line, with byte *and* character offsets |
+| `:ReplaceDebug inspect` | Buffer state: path, line count, filetype, encoding, and the byte and character lengths of the first five lines |
+| `:ReplaceDebug analyze <line> <pattern>` | Every literal, case-sensitive occurrence on that line, with byte *and* character offsets |
+| `:ReplaceDebug on` / `off` | Set or clear a flag. Nothing but `status` reads it: `:Replace` reports the same either way |
+| `:ReplaceDebug status` | Whether that flag is set |
 
 `inspect`/`analyze` open their result in a read-only viewer panel
-(`q`/`<Esc>` closes) rather than printing it, so it stays yankable. Leave
-debug mode off outside a debugging session — the output is verbose.
+(`q`/`<Esc>` closes) rather than printing it, so it stays yankable. Write the
+pattern of `analyze` without quotes: it is taken as typed, quotes included.
 
 ## Quick diagnosis
 
@@ -25,14 +25,12 @@ debug mode off outside a debugging session — the output is verbose.
 
 ```vim
 " Symptom:
-[replacer] skip changed spot: file.lua:45:5
-[replacer] skip changed spot: file.lua:42:5
-[replacer] 0 spot(s) in 1 file(s)
+[replacer] file.lua: 2/2 spot(s) skipped — buffer may have changed; re-run :Replace
+[replacer] 2 match(es) skipped due to changed content.
 
-" Diagnosis:
-:ReplaceDebug on
+" Diagnosis, in the buffer of that file:
 :ReplaceDebug inspect
-:Replace "your-pattern" "new-text" %
+:ReplaceDebug analyze 45 your-pattern
 
 " Common causes:
 " 1. The file changed in the meantime
@@ -40,8 +38,8 @@ debug mode off outside a debugging session — the output is verbose.
 " 3. Ripgrep finds the pattern, but the offsets are wrong
 ```
 
-`:ReplaceDebug on` is the whole switch — there is no config key for it, and it
-resets itself when you turn it off or restart.
+A match is skipped when the text at its recorded position is no longer the text
+that was found. The message gives the counts, not the positions.
 
 ---
 
@@ -52,7 +50,7 @@ resets itself when you turn it off or restart.
 " The line has "test test test", but only 1 match in the picker
 
 " Diagnosis:
-:ReplaceDebug analyze 45 "test"
+:ReplaceDebug analyze 45 test
 ```
 
 **Expected output** (viewer panel titled "Analyzing line 45"):
@@ -79,23 +77,23 @@ Occurrences:
 ```vim
 " Symptom:
 :Replace "Müller" "Mueller" %
-[replacer] skip (mismatch): expected 'Müller', got 'M?ller'
-
-" Or:
-[replacer] skip (out of range): s=15 e=19 len=18
+[replacer] no matches found
 ```
 
 **Diagnosis:**
 ```vim
-:ReplaceDebug analyze 45 "Müller"
+:ReplaceDebug analyze 45 Müller
 ```
 
 **Expected output (correct):**
 ```
 Occurrences:
   #1: bytes [0:6] chars [0:6] text='Müller'
-       ^ ü = 2 bytes (C3 BC)
 ```
+
+`ü` is two bytes in UTF-8 (`C3 BC`), so the match is 7 bytes and 6 characters
+long. The end of `bytes` is the last byte of the match, the end of `chars` is
+the position after its last character.
 
 **If bytes/chars do not line up:**
 → check the file encoding: `:set fileencoding?`
@@ -122,33 +120,18 @@ $ rg --json "test" file.lua
 [replacer] no matches found
 ```
 
-**Diagnosis:**
-```vim
-:ReplaceDebug on
-:Replace "test" "new" %
-```
-
-**Possible outputs:**
-
 **Case A: a ripgrep error**
 ```
-[replacer] rg failed: <error message>
+[replacer] [SearchError] rg failed: <error message>
 ```
-→ check the ripgrep args in the config
+→ check the ripgrep options in the config
 
-**Case B: a JSON parse error**
-```
-" Nothing in the debug output
-```
-→ ripgrep returns no valid JSON
-→ check: `rg --version` (11.0 minimum)
+**Case B: "no matches found"**
 
-**Case C: empty submatches**
-```
-[replacer] Found 0 match(es)
-```
-→ ripgrep finds matches, but the submatches array is empty
-→ the fallback scan should kick in (already in the fix)
+→ output of ripgrep that is not valid JSON is ignored without a message: check
+`rg --version` (11.0 minimum)
+→ compare the scope and the filters: `:Replace` searches `%` unless you name a
+scope
 
 ---
 
@@ -208,50 +191,6 @@ require("replacer").setup({
 
 ---
 
-## Understanding the mismatch hex dump
-
-```vim
-:ReplaceDebug on
-:Replace "Müller" "Mueller" %
-
-[replacer] skip (mismatch): file.lua:45:5
-  expected: 'Müller' [4D C3 BC 6C 6C 65 72]
-  actual:   'Muller' [4D 75 6C 6C 65 72]
-```
-
-**Interpretation:**
-```
-'Müller'
- M  ü  l  l  e  r
- 4D C3BC 6C 6C 65 72  (bytes)
-    ^^^^
-    ü = C3 BC (2 bytes UTF-8)
-
-'Muller'
- M  u  l  l  e  r
- 4D 75 6C 6C 65 72
-    ^^
-    u = 75 (1 byte ASCII)
-```
-
-**Meaning:**
-- The file has "Muller" (without the umlaut)
-- You are searching for "Müller" (with the umlaut)
-→ **the pattern does not match**
-
-**Fix:**
-```vim
-" Either:
-:Replace "Muller" "Mueller" %  " search without the umlaut
-
-" Or correct the file:
-:%s/Muller/Müller/g
-:w
-:Replace "Müller" "Mueller" %
-```
-
----
-
 ## Common Pitfalls
 
 ### 1. Literal vs Regex Mode
@@ -274,10 +213,10 @@ require("replacer").setup({
 ```lua
 -- With smart_case = true (default):
 :Replace "Test" "new" %
-" Finds: "Test", "TEST", "test"
+" Finds only: "Test" (an uppercase letter makes the search case-sensitive)
 
 :Replace "test" "new" %
-" Finds only: "test" (all lowercase)
+" Finds: "test", "Test", "TEST" (all lowercase: case is ignored)
 ```
 
 ### 3. Scope Confusion
@@ -298,28 +237,21 @@ require("replacer").setup({
 
 ---
 
-## Debug-mode best practices
+## Best practices
 
-1. **Enable it only temporarily** (verbose output!)
-   ```vim
-   :ReplaceDebug on
-   " ... debug session ...
-   :ReplaceDebug off
-   ```
-
-2. **Inspect before replacing** (check the buffer state)
+1. **Inspect before replacing** (check the buffer state)
    ```vim
    :ReplaceDebug inspect
    :Replace "pattern" "new" %
    ```
 
-3. **Analyze on mismatches** (understand the offsets)
+2. **Analyze on mismatches** (understand the offsets)
    ```vim
    " On skip warnings:
-   :ReplaceDebug analyze <line> "<pattern>"
+   :ReplaceDebug analyze <line> <pattern>
    ```
 
-4. **Dry-run before large replacements**
+3. **Dry-run before large replacements**
    ```vim
    :Replace "pattern" "new" . --dry  " stats + diff, no writes
    :Replace "pattern" "new" .        " then the actual replace
@@ -332,7 +264,6 @@ require("replacer").setup({
 If the problems persist, collect the following info:
 
 ```vim
-:ReplaceDebug on
 :ReplaceDebug inspect
 :Replace "your-pattern" "new" scope
 
@@ -349,13 +280,13 @@ If the problems persist, collect the following info:
 " 4. Config
 :lua print(vim.inspect(require("replacer.config").get()))
 
-" 5. Debug output (see the buffer)
+" 5. The panel of :ReplaceDebug inspect, and :messages
 ```
 
 **GitHub Issue Template:**
 ```markdown
 ## Problem Description
-"skip changed spot" warnings for all matches
+"spot(s) skipped" warnings for all matches
 
 ## Environment
 - Neovim: 0.10.0
@@ -370,12 +301,10 @@ require("replacer").setup({
 })
 ```
 
-## Debug Output
+## Output
 ```
-[replacer] Found 5 match(es)
-[replacer] skip (mismatch): file.lua:45:5
-  expected: 'Müller' [...]
-  actual: 'Muller' [...]
+[replacer] file.lua: 2/2 spot(s) skipped — buffer may have changed; re-run :Replace
+[replacer] 2 match(es) skipped due to changed content.
 ```
 
 ## Minimal Reproduction
@@ -396,17 +325,15 @@ graph TD
     B -->|No matches| E[Check ripgrep directly]
     B -->|Slow| F[Narrow the scope]
 
-    C --> G[ReplaceDebug on]
-    D --> G
+    C --> J[Run the replace again]
+    D --> J
     E --> H[rg --json PATTERN FILE]
     F --> I[Replace with a smaller scope]
 
-    G --> J[Run the replace]
-    J --> K[Analyse the output]
-    K --> L{Problem solved?}
+    J --> L{Problem solved?}
 
-    L -->|Yes| M[ReplaceDebug off]
-    L -->|No| N[GitHub issue with the debug output]
+    L -->|Yes| M[Done]
+    L -->|No| N[GitHub issue with the output]
 ```
 
 ---

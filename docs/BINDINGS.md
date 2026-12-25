@@ -22,7 +22,7 @@ place.
 | `:ReplacePreset {name}` | [presets.lua](../lua/replacer/presets.lua) | Run a saved preset exactly as saved; `<Tab>` completes names |
 | `:ReplaceBatch[!] {source} [scope] [--flags]` | [batch.lua](../lua/replacer/batch.lua) | Run multiple `{old → new}` pairs from a file/clipboard/quickfix, one full `:Replace` dispatch per pair |
 | `:ReplaceFNames[!] {old} {new} [scope] [--dry]` | [fnames.lua](../lua/replacer/fnames.lua) | Rename every file/directory under scope whose basename contains `{old}`; a nested match is skipped in favor of its renamed ancestor |
-| `:ReplaceDebug` | [debug.lua](../lua/replacer/debug.lua) | Developer utility: `on`/`off`/`status`/`inspect`/`analyze <line> <pattern>`; registered by `setup()`, not at load. See [troubleshooting.md](troubleshooting.md) |
+| `:ReplaceDebug` | [debug.lua](../lua/replacer/debug.lua) | Developer utility: `inspect`/`analyze <line> <pattern>`, plus `on`/`off`/`status` for a flag nothing else reads; registered by `setup()`, not at load. See [troubleshooting.md](troubleshooting.md) |
 
 All support `[range]` and the bang form (`!`) where documented in `:help replacer-commands`.
 

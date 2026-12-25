@@ -59,8 +59,9 @@ A useful loop for anything touching the apply path: set
 `write_changes = false` so applies leave the buffers modified but unsaved, run
 `:Replace foo bar cwd`, inspect the preview, and `:earlier`/`u` your way back
 between attempts. `--dry` gives the same diff without touching a buffer at
-all, and `:ReplaceDebug` ([troubleshooting.md](troubleshooting.md)) prints the
-byte offsets when a match is being skipped rather than applied.
+all, and `:ReplaceDebug analyze <line> <pattern>`
+([troubleshooting.md](troubleshooting.md)) shows the byte offsets of every
+occurrence on a line when a match is being skipped rather than applied.
 
 ## Documentation
 

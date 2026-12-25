@@ -92,6 +92,8 @@ See `.github/workflows/ci.yml` for the CI call.
   argument types (`RP_RG_TYPE`/`RP_CHANGED_KINDS`, fetched back through
   `lib.nvim`'s own argtype registry), `replacer.debug`'s `:ReplaceDebug`
   dispatch, and `replacer.error`'s structured errors / `safe_call` envelope.
+- `debug_command_spec.lua` — `setup()` registers `:ReplaceDebug`;
+  the command does not exist before that.
 - `health_pickers_tscode.lua` — `replacer.health` (`vim.health` stubbed to
   capture the report regardless of which optional tools happen to be
   installed; the required lib.nvim modules each in the "not found" and the

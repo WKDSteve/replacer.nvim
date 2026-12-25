@@ -1,6 +1,9 @@
 ---@module 'replacer.debug'
 --- Debug utilities for troubleshooting replacer issues.
 --- Usage: :ReplaceDebug {on|off|status|inspect|analyze <line> <pattern>}
+---
+--- `on`/`off` only set a flag that `status` reports: no other module reads it,
+--- so they do not change what a `:Replace` run prints.
 
 local notify = require("replacer.util.notify")
 local usercmd = require("lib.nvim.bindings.usercmd")
@@ -169,7 +172,7 @@ function M.register_command()
     complete = function()
       return { "on", "off", "status", "inspect", "analyze" }
     end,
-    desc = "Replacer debug utilities",
+    desc = "Inspect the buffer or analyze a line for replacer (on/off only set the flag status shows)",
   })
 end
 
