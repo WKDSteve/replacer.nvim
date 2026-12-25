@@ -30,7 +30,7 @@ local NS = vim.api.nvim_create_namespace("replacer_preview")
 ---@param new_text string
 ---@param cfg RP_Config            -- receives _old_len optionally (we cast below)
 ---@param apply_func fun(items: RP_Match[], new_text: string, write_changes: boolean, on_result?: fun(files: integer, spots: integer))
----@param rstate? { original?: RP_Match[], handle?: table|false, on_close?: fun() }  session state, threaded across reopens (on_close: see pickers.common "Session end signal")
+---@param rstate? { original?: RP_Match[], handle?: table|false, on_close?: fun(), query?: string }  session state, threaded across reopens (on_close: see pickers.common "Session end signal"; query: the prompt text a reopen starts with)
 ---@return nil
 local function run(items, new_text, cfg, apply_func, rstate)
   rstate = rstate or {}
@@ -71,6 +71,9 @@ local function run(items, new_text, cfg, apply_func, rstate)
     rstate.handle = common.new_refine() or false
   end
   local refine_h = rstate.handle or nil
+
+  local query = rstate.query
+  rstate.query = nil
 
   local base_title = "Select matches"
   local function current_title()
@@ -123,6 +126,7 @@ local function run(items, new_text, cfg, apply_func, rstate)
   local theme_opts = vim.tbl_deep_extend("force", { multi_icon = "*" }, cfg.telescope or {})
 
   local picker = pickers.new(theme_opts, {
+    default_text = query,
     prompt_title = current_title(),
     sorter = conf.values.generic_sorter(theme_opts),
     finder = finders.new_table({
@@ -287,19 +291,39 @@ local function run(items, new_text, cfg, apply_func, rstate)
           notify.warn("result filtering needs pickers.nvim (pickers.refine) — not installed")
           return
         end
+        -- A `vim.ui.select` in a float takes the focus, and Telescope closes a
+        -- picker that loses it. So the session is held while the prompt is up,
+        -- and afterwards a picker that is gone is opened again, with its query.
+        local typed = action_state.get_current_line()
+        local picker = action_state.get_current_picker(prompt_bufnr)
+        local changed = false
+        common.session_hold(rstate)
         refine_h:prompt(function()
-          local filtered = refine_h:apply(rstate.original)
-          items = filtered
-          local p = action_state.get_current_picker(prompt_bufnr)
-          if not p then
+          changed = true
+        end, function()
+          local alive = picker
+            and vim.api.nvim_buf_is_valid(prompt_bufnr)
+            and vim.api.nvim_win_is_valid(picker.prompt_win)
+          if changed then
+            items = refine_h:apply(rstate.original)
+          end
+          if not alive then
+            rstate.query = typed
+            vim.schedule(function()
+              run(items, new_text, cfg, apply_func, rstate)
+            end)
             return
           end
-          p:refresh(
-            finders.new_table({ results = filtered, entry_maker = entry_maker }),
+          rstate.busy = false
+          if not changed then
+            return
+          end
+          picker:refresh(
+            finders.new_table({ results = items, entry_maker = entry_maker }),
             { reset_prompt = false }
           )
           pcall(function()
-            p.prompt_border:change_title(current_title())
+            picker.prompt_border:change_title(current_title())
           end)
         end)
       end

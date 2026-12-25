@@ -69,6 +69,7 @@ return {
     "UI_NVIM_PATH",
     "FILETREE_NVIM_DIR",
     "FZF_LUA_DIR",
+    "PICKERS_NVIM_DIR",
     "TELESCOPE_NVIM_DIR",
   },
   ci = {

@@ -172,6 +172,8 @@ These drive the real plugin and are a reported skip without it (CI has none);
 `sheets/_plugins.lua` looks in `$<NAME>_DIR`, `.deps/`, beside the checkout and
 where lazy.nvim installs.
 
+- `replace-picker-filter` — `<C-f>` in telescope with a floating `vim.ui.select` (ui.nvim's
+  `vim_ui`) and with the command line one. Needs telescope.nvim, plenary.nvim and pickers.nvim.
 - `replace-telescope` / `replace-fzf` — the picker as it is drawn: rows,
   preview with the match marked, the query, and every key up to the files.
   Needs telescope.nvim and plenary.nvim, or fzf-lua and fzf.

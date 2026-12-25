@@ -789,6 +789,11 @@ Telescope mappings:~
     <C-f>     Filter the results (needs pickers.nvim)      [keymaps.filter]
     <Esc>     1st: switch to normal mode · 2nd (in normal mode): close [keymaps.quit]
 
+With a `vim.ui.select` or `vim.ui.input` in a floating window, <C-f> closes the
+Telescope picker while you answer and opens it again with the filtered list
+(the unchanged one after a cancel) and the same query; selection marks are
+gone.
+
                                                   *replacer-mappings-fzf*
 fzf-lua mappings:~
     <CR>      Apply replacement to selected entries (fixed)
