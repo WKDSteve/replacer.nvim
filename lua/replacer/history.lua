@@ -33,7 +33,8 @@ end
 ---@param raw string
 ---@return boolean
 local function is_stored(raw)
-  local ok, data = pcall(vim.json.decode, raw)
+  -- `M.load` reads through `readfile`, which drops a BOM
+  local ok, data = pcall(vim.json.decode, (raw:gsub("^\239\187\191", "")))
   return ok and type(data) == "table"
 end
 
@@ -47,10 +48,19 @@ end
 --- one-entry history — every prior recorded search is gone with no trace it
 --- ever existed. The original bytes are backed up once, so "the file was
 --- briefly unreadable" never turns into "the history is gone".
----@return table[]
+---@return table[] history
+---@return string|nil err  # set when the file is there but cannot be read
 function M.load()
   local ok, lines = pcall(vim.fn.readfile, history_path())
-  if not ok or type(lines) ~= "table" or #lines == 0 then
+  if not ok then
+    local stat, _, code = (vim.uv or vim.loop).fs_stat(history_path())
+    if stat or code ~= "ENOENT" then
+      -- not "empty": whoever rewrites the file has to leave it alone
+      return {}, tostring(lines)
+    end
+    return {}
+  end
+  if type(lines) ~= "table" or #lines == 0 then
     return {}
   end
   local raw = table.concat(lines, "\n")
@@ -78,7 +88,11 @@ local function save(history)
     notify.error(("history not saved, %s stays as it is: %s"):format(path, tostring(kerr)))
     return false
   end
-  require("lib.nvim.fs.write.to_file")(path, vim.json.encode(history))
+  local written, werr = require("lib.nvim.fs.write.to_file")(path, vim.json.encode(history))
+  if not written then
+    notify.error(("history not saved: %s"):format(tostring(werr)))
+    return false
+  end
   return true
 end
 
@@ -104,7 +118,11 @@ function M.add(request, result)
   -- a pair repeated on its own must ask again
   local overrides = vim.deepcopy(request.overrides or {})
   overrides.confirm_all, overrides.confirm_wide_scope = nil, nil
-  local history = M.load()
+  local history, read_err = M.load()
+  if read_err then
+    notify.error(("history not saved, the file cannot be read: %s"):format(read_err))
+    return
+  end
   table.insert(history, 1, {
     timestamp = os.time(),
     old = request.old,
