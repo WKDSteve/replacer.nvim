@@ -346,7 +346,7 @@ local function handle(run_fun, opts, range)
       return -- resolve_scope has said why
     end
     req.resolved = { roots = roots, single_file = single_file }
-    local in_buffer = single_file and roots[1] == name
+    local in_buffer = single_file and require("replacer.util.file_key").same_as(name)(roots[1])
     require("ui.kit").input({
       title = messages.fmt(cfg, "surround_prompt"),
       on_submit = function(input)
