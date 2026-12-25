@@ -140,6 +140,10 @@ unrelated string or comment that happens to contain the same characters.
 Every non-qualifying match (multi-word, punctuation, no LSP client, request
 failure/timeout) **silently falls back** to the plain text edit for that one
 match — `--lsp` never partially fails a run, it just downgrades per-match.
+A match the server's edit may have changed already (its answer names no file
+the match can be found in, or the edit failed on the way) is not replaced as
+text, since that could rename it twice: a warning counts these and names the
+files.
 That also means `--lsp` is safe to leave on by default for identifier-shaped
 renames across a mixed codebase; it costs nothing on matches it can't
 handle.

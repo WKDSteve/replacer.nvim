@@ -108,7 +108,7 @@ end
 --- Always calls `on_edit` exactly once, with nil for "fall back to plain text".
 ---@param match RP_Match
 ---@param new_text string
----@param on_edit fun(found: { edit: table, client: table, uri: string, line: integer, character: integer }|nil)
+---@param on_edit fun(found: { edit: table, client: table }|nil)
 ---@return nil
 local function request_edit(match, new_text, on_edit)
   if not M.looks_like_identifier(match.old) or not M.looks_like_identifier(new_text) then
@@ -145,13 +145,7 @@ local function request_edit(match, new_text, on_edit)
     if err or type(result) ~= "table" then
       return on_edit(nil)
     end
-    on_edit({
-      edit = result,
-      client = client,
-      uri = uri,
-      line = match.lnum - 1,
-      character = character,
-    })
+    on_edit({ edit = result, client = client })
   end, bufnr)
 
   if not ok_req then
@@ -160,29 +154,51 @@ local function request_edit(match, new_text, on_edit)
 end
 
 ---@internal
+--- What tells the file of buffer `bufnr` apart from every other one. The server may spell a path in its own way (a
+--- linked folder as it was typed, while Neovim resolves it in a buffer's name): the names are compared resolved. A file
+--- on a share is not looked at again.
+---@param bufnr integer
+---@return string
+local function file_key(bufnr)
+  local name = vim.api.nvim_buf_get_name(bufnr):gsub("\\", "/")
+  if name == "" or name:find("^//") or name:find("^%a[%w+.-]+:") then
+    return bufnr .. "|" .. name
+  end
+  return require("lib.nvim.fs.normkey")(name)
+end
+
+---@internal
 --- One workspace edit out of the answers of one server. Every answer was
 --- computed on the same, unchanged text, so two matches of one symbol bring the
---- same edits twice; each is kept once.
+--- same edits twice; each is kept once, however the answers spell the file.
 ---@param found { edit: table }[]
 ---@return table edit
----@return table<string, true> starts  # "uri|line|character" of every text edit
+---@return table<string, table[]> by_file  # `file_key` -> the text edits of that file
 local function merge_edits(found)
-  local seen, starts = {}, {}
-  local by_uri, uris, operations = {}, {}, {}
+  local seen, keys = {}, {}
+  local by_file, files, operations = {}, {}, {}
 
   local function add(uri, edits)
-    if not by_uri[uri] then
-      by_uri[uri] = {}
-      uris[#uris + 1] = uri
+    if #edits == 0 then
+      return
+    end
+    local key = keys[uri]
+    if not key then
+      local ok, bufnr = pcall(require("lib.nvim.uri").to_buf, uri)
+      key = ok and bufnr > 0 and file_key(bufnr) or uri
+      keys[uri] = key
+    end
+    if not by_file[key] then
+      by_file[key] = {}
+      files[#files + 1] = { key = key, uri = uri }
     end
     for _, e in ipairs(edits) do
       local from, to = e.range.start, e.range["end"]
-      local start = table.concat({ uri, from.line, from.character }, "|")
-      local id = table.concat({ start, to.line, to.character, e.newText }, "|")
+      local id =
+        table.concat({ key, from.line, from.character, to.line, to.character, e.newText }, "|")
       if not seen[id] then
         seen[id] = true
-        starts[start] = true
-        table.insert(by_uri[uri], { range = e.range, newText = e.newText })
+        table.insert(by_file[key], { range = e.range, newText = e.newText })
       end
     end
   end
@@ -207,27 +223,64 @@ local function merge_edits(found)
   end
 
   local changes = {}
-  for _, uri in ipairs(uris) do
+  for _, file in ipairs(files) do
     -- version 0: "not versioned"; Neovim compares it as a number
-    changes[#changes + 1] = { textDocument = { uri = uri, version = 0 }, edits = by_uri[uri] }
+    changes[#changes + 1] =
+      { textDocument = { uri = file.uri, version = 0 }, edits = vim.deepcopy(by_file[file.key]) }
   end
-  return { documentChanges = vim.list_extend(changes, operations) }, starts
+  return { documentChanges = vim.list_extend(changes, operations) }, by_file
 end
+
+---@internal
+--- How the edits of its file meet a match: "renamed" (one starts exactly there), "touched" (one reaches into it), nil.
+---@param edits table[]
+---@param lnum0 integer
+---@param from integer  # server columns, `to` exclusive
+---@param to integer
+---@return "renamed"|"touched"|nil
+local function meets(edits, lnum0, from, to)
+  local touched
+  for _, e in ipairs(edits) do
+    local s, f = e.range.start, e.range["end"]
+    if
+      s.line == lnum0
+      and s.character == from
+      and (f.line ~= s.line or f.character ~= s.character)
+    then
+      return "renamed"
+    end
+    -- an insertion at the edge of the word belongs to it, a replaced neighbour does not
+    local empty = s.line == f.line and s.character == f.character
+    local starts_before = s.line < lnum0
+      or (s.line == lnum0 and (s.character < to or (empty and s.character == to)))
+    local ends_behind = f.line > lnum0
+      or (f.line == lnum0 and (f.character > from or (empty and f.character == from)))
+    if starts_before and ends_behind then
+      touched = "touched"
+    end
+  end
+  return touched
+end
+
+local track_ns = vim.api.nvim_create_namespace("replacer.lsp_rename")
 
 --- Attempt LSP rename for every item in `items`, blocking (vim.wait) until
 --- every server answered or `timeout_ms` elapses. The answers are collected
 --- first and applied together: applying each one as it arrives would run the
 --- second edit of a symbol on text the first already changed. An answer after
 --- the timeout is ignored, its item is a fallback (never applied twice).
+---
+--- `fallback` is what may be replaced as text: nothing of the server reached it, and its position is the one after the
+--- rename. An item the server's edit may have changed, or whose answer names no file it can be found in, is in neither
+--- list but in `held`: a text replace over it could rename it a second time.
 ---@param items RP_Match[]
 ---@param new_text string
 ---@param timeout_ms integer|nil
----@return RP_Match[] lsp_renamed, RP_Match[] fallback
+---@return RP_Match[] lsp_renamed, RP_Match[] fallback, RP_Match[] held
 ---@see replacer.apply.apply_matches
 function M.try_rename_batch(items, new_text, timeout_ms)
   local pending, closed = #items, false
   local found = {}
-
   for i, it in ipairs(items) do
     request_edit(it, new_text, function(answer)
       if not closed then
@@ -236,7 +289,6 @@ function M.try_rename_batch(items, new_text, timeout_ms)
       end
     end)
   end
-
   if pending > 0 then
     pcall(vim.wait, timeout_ms or 2000, function()
       return pending <= 0
@@ -256,40 +308,119 @@ function M.try_rename_batch(items, new_text, timeout_ms)
     end
   end
 
-  local renamed_at = {}
+  ---@type RP_Match[], RP_Match[], RP_Match[]
+  local lsp_renamed, fallback, held = {}, {}, {}
+  if #order == 0 then
+    return lsp_renamed, vim.list_extend(fallback, items), held
+  end
+
+  local plans = {}
   for _, client in ipairs(order) do
-    local ok_merge, edit, starts = pcall(merge_edits, groups[client])
-    if
-      ok_merge
-      and pcall(vim.lsp.util.apply_workspace_edit, edit, client.offset_encoding or "utf-16")
-    then
-      renamed_at = vim.tbl_extend("force", renamed_at, starts)
+    local ok, edit, by_file = pcall(merge_edits, groups[client])
+    plans[#plans + 1] = {
+      client = client,
+      edit = ok and edit or nil,
+      by_file = ok and by_file or {},
+      encoding = client.offset_encoding or "utf-16",
+      changes = ok and (#edit.documentChanges > 0),
+    }
+  end
+
+  -- where every match stands, before anything moves it
+  local places, keys = {}, {}
+  for i, it in ipairs(items) do
+    local ok, bufnr = pcall(vim.fn.bufadd, it.path)
+    if ok and bufnr > 0 and vim.api.nvim_buf_is_loaded(bufnr) then
+      keys[bufnr] = keys[bufnr] or file_key(bufnr)
+      local key = keys[bufnr]
+      local line = vim.api.nvim_buf_get_lines(bufnr, it.lnum - 1, it.lnum, false)[1] or ""
+      local place = { bufnr = bufnr, key = key, tick = vim.api.nvim_buf_get_changedtick(bufnr) }
+      for _, plan in ipairs(plans) do
+        local edits = plan.by_file[key]
+        if edits then
+          place.known = true
+          place.met = place.met
+            or meets(
+              edits,
+              it.lnum - 1,
+              server_column(line, it.col0, plan.encoding),
+              server_column(line, it.col0 + #it.old, plan.encoding)
+            )
+        end
+        if found[i] and found[i].client == plan.client then
+          place.answered = plan.changes
+        end
+      end
+      if place.known and not place.met then
+        local ok_mark, mark =
+          pcall(vim.api.nvim_buf_set_extmark, bufnr, track_ns, it.lnum - 1, it.col0, {})
+        place.mark = ok_mark and mark or nil
+      end
+      places[i] = place
     end
   end
 
-  ---@type RP_Match[]
-  local lsp_renamed, fallback = {}, {}
-  for i, it in ipairs(items) do
-    local f = found[i]
-    if f and renamed_at[table.concat({ f.uri, f.line, f.character }, "|")] then
-      lsp_renamed[#lsp_renamed + 1] = it
-    else
-      fallback[#fallback + 1] = it
+  local broken = false -- an edit that raised on the way: what it reached is not known
+  for _, plan in ipairs(plans) do
+    if plan.changes then
+      local ok = pcall(vim.lsp.util.apply_workspace_edit, plan.edit, plan.encoding)
+      broken = broken or not ok
     end
   end
-  return lsp_renamed, fallback
+
+  -- files an answer was about without naming them: every match in them is in doubt
+  local doubtful = {}
+  for i = 1, #items do
+    local p = places[i]
+    if p and not p.known then
+      local changed = not vim.api.nvim_buf_is_valid(p.bufnr)
+        or vim.api.nvim_buf_get_changedtick(p.bufnr) ~= p.tick
+      doubtful[p.key] = doubtful[p.key] or p.answered or changed
+    end
+  end
+
+  for i, it in ipairs(items) do
+    local p = places[i]
+    if not p then
+      fallback[#fallback + 1] = it
+    elseif p.met == "renamed" and not broken then
+      lsp_renamed[#lsp_renamed + 1] = it
+    elseif p.met or doubtful[p.key] or (broken and (p.known or p.answered)) then
+      held[#held + 1] = it
+    elseif not p.known then
+      fallback[#fallback + 1] = it
+    else
+      -- the server changed the file around it: it may have moved
+      local ok, pos = pcall(vim.api.nvim_buf_get_extmark_by_id, p.bufnr, track_ns, p.mark or 0, {})
+      local line = ok
+        and pos[1]
+        and vim.api.nvim_buf_get_lines(p.bufnr, pos[1], pos[1] + 1, false)[1]
+      if line and line:sub(pos[2] + 1, pos[2] + #it.old) == it.old then
+        fallback[#fallback + 1] =
+          vim.tbl_extend("force", it, { lnum = pos[1] + 1, col0 = pos[2], line = line })
+      else
+        held[#held + 1] = it
+      end
+    end
+  end
+  for _, bufnr in ipairs(vim.tbl_keys(keys)) do
+    if vim.api.nvim_buf_is_valid(bufnr) then
+      vim.api.nvim_buf_clear_namespace(bufnr, track_ns, 0, -1)
+    end
+  end
+  return lsp_renamed, fallback, held
 end
 
 --- Attempt an LSP rename for one match. Calls `on_done(ok)` exactly once: true
---- when the workspace edit was applied, false to signal "fall back to plain
+--- when the workspace edit was applied (or may have been: `held`), false to signal "fall back to plain
 --- text replace" for this match. Blocks like |try_rename_batch|.
 ---@param match RP_Match
 ---@param new_text string
 ---@param on_done fun(ok: boolean)
 ---@return nil
 function M.try_rename(match, new_text, on_done)
-  local renamed = M.try_rename_batch({ match }, new_text)
-  on_done(#renamed == 1)
+  local _, fallback = M.try_rename_batch({ match }, new_text)
+  on_done(#fallback == 0)
 end
 
 return M

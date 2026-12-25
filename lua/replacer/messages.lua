@@ -19,6 +19,7 @@ M.DEFAULTS = {
   cancelled = "cancelled",
   result = "%d spot(s) in %d file(s)",
   no_matches = "no matches found",
+  lsp_held = "--lsp: %d spot(s) left alone, the server's rename may have changed them already: %s",
   surround_prompt = "Surround with: ",
   surround_cancelled = "Surround: cancelled (no delimiter)",
   surround_file_gone = "Surround: the buffer it was asked for was closed or renamed, nothing replaced (delimiter: %s)",
