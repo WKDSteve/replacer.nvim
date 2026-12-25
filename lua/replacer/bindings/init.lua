@@ -5,7 +5,7 @@
 ---
 ---   * `usrcmds` -- the thirteen `:Replace*` / `:Surround` / `:Wrap` commands
 ---     registered at load, and which feature module owns each one.
----     (`:ReplaceDebug` is a fourteenth, registered lazily -- see that module.)
+---     (`:ReplaceDebug` is a fourteenth, registered by `replacer.setup()`.)
 ---   * `keymaps`  -- buffer-local only; the plugin sets no global keymap.
 ---   * `autocmds` -- one, buffer-local, for the `:ReplaceTest` panel.
 ---

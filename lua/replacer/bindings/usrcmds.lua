@@ -8,9 +8,9 @@
 --- which used to exist only as a hand-maintained `pcall(require, ...)` ladder
 --- inside `plugin/replacer.lua`.
 ---
---- `:ReplaceDebug` is deliberately absent: `replacer.debug` registers it on
---- first use rather than at load, because it exists to instrument a session
---- that is already misbehaving.
+--- `:ReplaceDebug` is deliberately absent: it is a developer tool that
+--- `replacer.setup()` registers (through `replacer.debug`), not a command the
+--- plugin needs at load.
 
 local M = {}
 

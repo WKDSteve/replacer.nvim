@@ -70,8 +70,8 @@ do
     check("usrcmds.names(): includes " .. expect, set[expect] == true)
   end
 
-  -- ReplaceDebug is deliberately absent -- registered lazily by replacer.debug
-  -- on first use, per the module's own header comment.
+  -- ReplaceDebug is deliberately absent -- registered by replacer.setup(),
+  -- per the module's own header comment.
   check("usrcmds.names(): ReplaceDebug is deliberately absent", set["ReplaceDebug"] == nil)
 
   local needs_run_modules, no_run_modules = 0, 0
