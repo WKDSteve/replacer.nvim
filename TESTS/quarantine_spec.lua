@@ -1,0 +1,113 @@
+-- Headless test: a broken history.json / presets.json is copied aside before it is rewritten, every
+-- broken version to a file of its own. Everything happens in a throwaway data folder.
+-- Run:  nvim -l TESTS/quarantine_spec.lua
+
+vim.opt.runtimepath:append(vim.fn.getcwd())
+
+local this_file = debug.getinfo(1, "S").source:sub(2):gsub("\\", "/")
+local test_dir = this_file:match("^(.*)/[^/]+$") or "."
+for _, name in ipairs({ "lib", "ui" }) do
+  if not dofile(test_dir .. "/resolve_" .. name .. "_nvim.lua")() then
+    print("FAIL  cannot locate " .. name .. ".nvim (a runtime dependency of replacer.nvim).")
+    os.exit(1)
+  end
+end
+
+local pass, fail = 0, 0
+local function check(name, cond, extra)
+  if cond then
+    pass = pass + 1
+    print("PASS  " .. name)
+  else
+    fail = fail + 1
+    print("FAIL  " .. name .. (extra ~= nil and ("  -> " .. vim.inspect(extra)) or ""))
+  end
+end
+
+local function write(path, bytes)
+  local fh = assert(io.open(path, "wb"))
+  fh:write(bytes)
+  fh:close()
+end
+
+local function read(path)
+  local fh = io.open(path, "rb")
+  if not fh then
+    return nil
+  end
+  local bytes = fh:read("*a")
+  fh:close()
+  return bytes
+end
+
+---Run `fn` as if lib.nvim were too old to have `fs.quarantine`.
+local function without_quarantine(fn)
+  local name = "lib.nvim.fs.quarantine"
+  local loaded, preload = package.loaded[name], package.preload[name]
+  package.loaded[name] = nil
+  package.preload[name] = function()
+    error("not there")
+  end
+  local ok, err = pcall(fn)
+  package.loaded[name], package.preload[name] = loaded, preload
+  assert(ok, err)
+end
+
+local data = vim.fn.tempname():gsub("\\", "/")
+vim.fn.mkdir(data .. "/replacer", "p")
+local real_stdpath = vim.fn.stdpath
+vim.fn.stdpath = function(what)
+  if what == "data" then
+    return data
+  end
+  return real_stdpath(what)
+end
+
+local request = { old = "a", new = "b", scope = "%", all = false }
+local cases = {
+  {
+    name = "history",
+    path = data .. "/replacer/history.json",
+    write = function()
+      require("replacer.history").add(request, { files = 1, spots = 1 })
+    end,
+  },
+  {
+    name = "presets",
+    path = data .. "/replacer/presets.json",
+    write = function()
+      require("replacer.presets").save("one", request)
+    end,
+  },
+}
+
+for _, case in ipairs(cases) do
+  local path = case.path
+  write(path, "{ broken one")
+  case.write()
+  write(path, "{ broken two")
+  case.write()
+  check(
+    case.name .. ": the first version is still there",
+    read(path .. ".corrupt") == "{ broken one"
+  )
+  check(
+    case.name .. ": the second one has a file of its own",
+    read(path .. ".corrupt.2") == "{ broken two"
+  )
+
+  without_quarantine(function()
+    write(path, "{ broken three")
+    case.write()
+    check(
+      case.name .. ": without a copy the file stays as it is",
+      read(path) == "{ broken three",
+      read(path)
+    )
+  end)
+end
+
+vim.fn.stdpath = real_stdpath
+vim.fn.delete(data, "rf")
+print(("%d passed, %d failed"):format(pass, fail))
+os.exit(fail == 0 and 0 or 1)

@@ -4,6 +4,7 @@
 --- entry via the ui.kit chooser.
 
 local notify = require("replacer.util.notify")
+local may_replace = require("replacer.util.may_replace")
 
 local M = {}
 
@@ -28,6 +29,14 @@ local function history_path()
   return vim.fn.stdpath("data") .. "/replacer/history.json"
 end
 
+---@internal
+---@param raw string
+---@return boolean
+local function is_stored(raw)
+  local ok, data = pcall(vim.json.decode, raw)
+  return ok and type(data) == "table"
+end
+
 --- Load the stored history, newest first. Never errors; returns {} on any
 --- read/parse failure (e.g. first run, no file yet).
 ---
@@ -47,10 +56,11 @@ function M.load()
   local raw = table.concat(lines, "\n")
   local ok_json, data = pcall(vim.json.decode, raw)
   if not ok_json or type(data) ~= "table" then
-    local fh = io.open(history_path() .. ".corrupt", "wb")
-    if fh then
-      fh:write(raw)
-      fh:close()
+    local _, backup, kerr = may_replace(history_path(), is_stored)
+    if backup then
+      notify.warn(("history file is corrupt, original kept at %s"):format(backup))
+    elseif kerr then
+      notify.warn(("history file is corrupt and is not overwritten: %s"):format(kerr))
     end
     return {}
   end
@@ -59,8 +69,17 @@ end
 
 ---@internal
 ---@param history table[]
+---@return boolean ok
 local function save(history)
-  require("lib.nvim.fs.write.to_file")(history_path(), vim.json.encode(history))
+  local path = history_path()
+  -- a file that does not decode (or cannot be read) is only replaced once its bytes are kept
+  local safe, _, kerr = may_replace(path, is_stored)
+  if not safe then
+    notify.error(("history not saved, %s stays as it is: %s"):format(path, tostring(kerr)))
+    return false
+  end
+  require("lib.nvim.fs.write.to_file")(path, vim.json.encode(history))
+  return true
 end
 
 --- Record one apply. Only called after a real apply (never for

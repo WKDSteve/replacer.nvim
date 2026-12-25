@@ -5,6 +5,7 @@
 ---   :ReplacePreset {name}   -- re-runs it exactly as saved
 
 local notify = require("replacer.util.notify")
+local may_replace = require("replacer.util.may_replace")
 
 local M = {}
 
@@ -12,6 +13,14 @@ local M = {}
 ---@return string
 local function presets_path()
   return vim.fn.stdpath("data") .. "/replacer/presets.json"
+end
+
+---@internal
+---@param raw string
+---@return boolean
+local function is_stored(raw)
+  local ok, data = pcall(vim.json.decode, raw)
+  return ok and type(data) == "table"
 end
 
 --- Load the stored presets (name -> body). Never errors; returns {} on any
@@ -35,10 +44,11 @@ function M.load()
   local raw = table.concat(lines, "\n")
   local ok_json, data = pcall(vim.json.decode, raw)
   if not ok_json or type(data) ~= "table" then
-    local fh = io.open(presets_path() .. ".corrupt", "wb")
-    if fh then
-      fh:write(raw)
-      fh:close()
+    local _, backup, kerr = may_replace(presets_path(), is_stored)
+    if backup then
+      notify.warn(("presets file is corrupt, original kept at %s"):format(backup))
+    elseif kerr then
+      notify.warn(("presets file is corrupt and is not overwritten: %s"):format(kerr))
     end
     return {}
   end
@@ -47,14 +57,23 @@ end
 
 ---@internal
 ---@param presets table<string, table>
+---@return boolean ok
 local function save(presets)
-  require("lib.nvim.fs.write.to_file")(presets_path(), vim.json.encode(presets))
+  local path = presets_path()
+  -- a file that does not decode (or cannot be read) is only replaced once its bytes are kept
+  local safe, _, kerr = may_replace(path, is_stored)
+  if not safe then
+    notify.error(("presets not saved, %s stays as it is: %s"):format(path, tostring(kerr)))
+    return false
+  end
+  require("lib.nvim.fs.write.to_file")(path, vim.json.encode(presets))
+  return true
 end
 
 --- Save `request` under `name`, overwriting any existing preset of that name.
 ---@param name string
 ---@param request RP_Request
----@return nil
+---@return boolean ok
 function M.save(name, request)
   local presets = M.load()
   presets[name] = {
@@ -65,7 +84,7 @@ function M.save(name, request)
     overrides = request.overrides or {},
     filters = request.filters or { file_types = {}, globs = {}, exclude = {} },
   }
-  save(presets)
+  return save(presets)
 end
 
 -- SEC-33: presets.json is a persisted snapshot -- untrusted on load (a hand
@@ -222,8 +241,9 @@ function M.register(run_fun)
     end
     req.old, req.new, req.scope = positionals[1], positionals[2], positionals[3] or ""
 
-    M.save(name, req)
-    notify.info(string.format("preset '%s' saved: %s -> %s", name, req.old, req.new))
+    if M.save(name, req) then
+      notify.info(string.format("preset '%s' saved: %s -> %s", name, req.old, req.new))
+    end
   end, {
     nargs = "+",
     -- the names that exist: saving under one of them replaces that preset
