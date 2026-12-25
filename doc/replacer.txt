@@ -236,8 +236,10 @@ Keys other than <CR> are configurable via `keymaps` in setup(), see
 :ReplaceHistory
     Open |vim.ui.select()| over the last 50 real applies (never dry-run/
     export/quickfix, which don't change anything). Picking an entry re-runs
-    it via the interactive picker, unless the original run was --all. See
-    lua/replacer/history.lua.
+    it via the interactive picker, unless the original run was --all. The
+    scope means the buffer and directory the list was opened in; when that
+    buffer was closed, renamed or changed meanwhile, nothing is replaced and
+    a warning says so. See lua/replacer/history.lua.
 
                                                          *:ReplaceSavePreset*
 :ReplaceSavePreset {name} {old} {new} [scope] [--flags]

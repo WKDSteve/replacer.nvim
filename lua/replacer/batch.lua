@@ -212,6 +212,11 @@ function M.run(source, scope, req_template, run_fun)
     return
   end
 
+  local cfg = require("replacer.config").resolve(req_template.overrides or {})
+  local scope_tok = (scope ~= "" and scope) or cfg.default_scope or "%"
+  local resolve = require("replacer.asked").here()
+  -- one place for all pairs: the search of a pair is asynchronous, and the window may be another by the next one
+  req_template.resolved = resolve(scope_tok)
   -- --dry never writes and dispatch() routes it to the plan-only path
   -- before it would ever reach a confirm -- skip straight to dispatching.
   if req_template.dry then
@@ -219,7 +224,6 @@ function M.run(source, scope, req_template, run_fun)
     return
   end
 
-  local cfg = require("replacer.config").resolve(req_template.overrides or {})
   -- SEC: the gate must consider confirm_wide_scope too, not just
   -- confirm_all -- a user who left confirm_all off but opted into
   -- confirm_wide_scope (a narrower, independent safety setting; see
@@ -228,9 +232,7 @@ function M.run(source, scope, req_template, run_fun)
   -- both overrides off per pair (UI-01: one confirm for the whole batch,
   -- not once per pair), so this up-front check is the only place either
   -- setting can still take effect for a batch run.
-  local scope_tok = (scope ~= "" and scope) or cfg.default_scope or "%"
-  local _, single_file = require("replacer.command").resolve_scope(scope_tok)
-  local wide = (not single_file) and cfg.confirm_wide_scope
+  local wide = not (req_template.resolved or {}).single_file and cfg.confirm_wide_scope
   if not cfg.confirm_all and not wide then
     dispatch_all(pairs_list, scope, req_template, run_fun, source)
     return
@@ -243,10 +245,15 @@ function M.run(source, scope, req_template, run_fun)
       source
     ),
     on_answer = function(yes)
-      if yes then
+      if not yes then
+        notify.info("batch: cancelled")
+        return
+      end
+      local still, why_not = resolve(scope_tok)
+      if still then
         dispatch_all(pairs_list, scope, req_template, run_fun, source)
       else
-        notify.info("batch: cancelled")
+        notify.warn(("batch: %s, nothing replaced (%s)"):format(why_not, source))
       end
     end,
   })

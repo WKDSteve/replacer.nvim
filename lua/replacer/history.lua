@@ -133,6 +133,7 @@ function M.pick(run_fun)
   for i, entry in ipairs(history) do
     display[i] = format_entry(entry)
   end
+  local resolve = require("replacer.asked").here()
   require("ui.kit").select({
     items = display,
     title = "Replace history:",
@@ -150,6 +151,17 @@ function M.pick(run_fun)
       if type(range) == "table" and type(range[1]) == "number" and type(range[2]) == "number" then
         req.line_range = { range[1], range[2] }
       end
+      local default = require("replacer.config").get().default_scope
+      local resolved, why_not = resolve(req.scope ~= "" and req.scope or default or "%")
+      if not resolved then
+        if why_not then
+          notify.warn(
+            ("ReplaceHistory: %s, nothing replaced (%s -> %s)"):format(why_not, req.old, req.new)
+          )
+        end
+        return
+      end
+      req.resolved = resolved
       run_fun(req)
     end,
   })
