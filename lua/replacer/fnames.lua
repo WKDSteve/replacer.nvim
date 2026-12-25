@@ -16,9 +16,9 @@
 --- --also-rename-file (replacer.rename_assist) for the narrower, single-
 --- file "rename the file to match a content replace" case.
 
-local notify = require("replacer.util.notify")
+local moved_buffers = require("lib.nvim.fs.moved_buffers")
 
-local moved_buffers = require("replacer.util.moved_buffers")
+local notify = require("replacer.util.notify")
 
 local M = {}
 
@@ -209,7 +209,9 @@ function M.apply(matches)
       if m.is_dir then
         folders = {}
       end
-      vim.list_extend(errors, moved_buffers.follow(plan))
+      for _, left in ipairs((moved_buffers.follow(plan))) do
+        errors[#errors + 1] = left.text
+      end
     else
       errors[#errors + 1] =
         string.format("%s -> %s failed (%s)", m.old_path, m.new_path, tostring(err))
