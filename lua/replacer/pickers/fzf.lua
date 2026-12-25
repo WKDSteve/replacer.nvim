@@ -34,6 +34,42 @@ local function to_fzf_key(nvim_key)
 end
 
 ---@internal
+--- Whether the query typed into fzf matches no row at all, asked of fzf itself. false when there is no query,
+--- or when fzf cannot say (only its "no match" exit counts).
+---@param call table|nil  the options fzf-lua hands an action: `last_query`, `fzf_bin`, `fzf_opts`
+---@param source string[] the rows of the picker
+---@return boolean
+local function query_matches_nothing(call, source)
+  local query = call and call.last_query
+  if type(query) ~= "string" or query == "" then
+    return false
+  end
+  local cmd =
+    { call.fzf_bin or "fzf", "--ansi", "--delimiter", "\t", "--with-nth", "1", "--filter", query }
+  -- the options of the picker that decide what a query matches
+  for _, flag in ipairs({
+    "--exact",
+    "--no-extended",
+    "--literal",
+    "-i",
+    "+i",
+    "--scheme",
+    "--algo",
+  }) do
+    local value = call.fzf_opts and call.fzf_opts[flag]
+    if value == true then
+      cmd[#cmd + 1] = flag
+    elseif type(value) == "string" then
+      cmd[#cmd + 1] = flag .. "=" .. value
+    end
+  end
+  local ok, res = pcall(function()
+    return vim.system(cmd, { stdin = table.concat(source, "\n") .. "\n" }):wait()
+  end)
+  return ok and res.code == 1
+end
+
+---@internal
 --- Whether <M-a> is still "toggle-all" in this fzf-lua: neither the user's setup nor replacer's options bind it
 --- to something else.
 ---@param cfg RP_Config
@@ -203,7 +239,7 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
   end
 
   local actions = {
-    ["default"] = function(selected)
+    ["default"] = function(selected, fzf_call)
       if reopen_pressed then
         reopen_pressed = false
         local it = match_of(reopen_row)
@@ -220,6 +256,11 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
         chosen[#chosen + 1] = match_of(line)
       end
       if #chosen == 0 then
+        return
+      end
+      -- With a query that matches nothing, fzf still hands over the marked rows: none of them is on screen.
+      if query_matches_nothing(fzf_call, source) then
+        notify.warn(require("replacer.messages").fmt(cfg, "marked_hidden", #chosen))
         return
       end
       -- Every match at once is what apply_all asks about: <M-a> then <CR>, or every row marked another way.

@@ -161,6 +161,12 @@ local function run(items, new_text, cfg, apply_func, rstate)
       local function apply_selected_or_one()
         local sel = selected_entry()
         if not sel then
+          -- A query that matches nothing hides the marked rows: say why <CR> does nothing.
+          local shown = action_state.get_current_picker(prompt_bufnr)
+          local marks = shown and shown:get_multi_selection() or {}
+          if #marks > 0 then
+            notify.warn(require("replacer.messages").fmt(cfg, "marked_hidden", #marks))
+          end
           return
         end
 

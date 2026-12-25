@@ -795,6 +795,9 @@ Telescope picker while you answer and opens it again with the filtered list
 (the unchanged one after a cancel) and the same query; selection marks are
 gone.
 
+While the query matches nothing, <CR> writes no marked entry and says so (a
+query that hides only some of the marks does not stop them from being written).
+
                                                   *replacer-mappings-fzf*
 fzf-lua mappings:~
     <CR>      Apply replacement to selected entries (fixed)
@@ -998,6 +1001,7 @@ config.quiet = true (warnings/errors always show): >lua
     confirm_all           "Apply ALL %d spot(s) across %d file(s)?"   spots, files
     confirm_all_short     "Apply replacement to ALL %d spot(s)?"      spots
     confirm_marked        "Apply %d marked spot(s) across %d file(s)?" spots, files
+    marked_hidden         "%d marked spot(s) hidden by the query, ..." spots
     cancelled             "cancelled"                                -
     result                "%d spot(s) in %d file(s)"                 spots, files
     no_matches            "no matches found"                         -

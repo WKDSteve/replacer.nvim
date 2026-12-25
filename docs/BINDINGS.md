@@ -87,6 +87,11 @@ With `confirm_all` (the default), `<CR>` asks first, with the dialog of
 list or what fzf-lua's `<M-a>` (`toggle-all`) marked. Marking entries one by
 one does not ask, unless that marks the whole list. The dialog starts on "No".
 
+While the query matches nothing, `<CR>` writes no marked entry and says that
+the marks are hidden. Telescope keeps the picker open; fzf-lua has closed it by
+then. A query that matches other entries hides marks only in part: `<CR>` writes
+the marked ones, on screen or not.
+
 `replace_and_reopen` defaults to a modifier key (`<C-r>`), not a bare letter
 like `r`: both pickers' query line is live text input, so a bare letter
 would swallow that character instead of reaching the search box.
