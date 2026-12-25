@@ -794,6 +794,8 @@ fzf-lua mappings:~
     <S-Tab>   Toggle selection, move backward               [keymaps.toggle_select_prev]
     <C-a>     Replace all matches at once (with confirmation) [keymaps.apply_all]
     <C-r>     Apply entry under cursor, reopen with the rest [keymaps.replace_and_reopen]
+              (the one under the cursor, also while others are marked;
+              marks are gone afterwards)
     <C-f>     Filter the results (needs pickers.nvim)      [keymaps.filter]
     <Esc>     1st: leave terminal-insert (fixed) · 2nd: close [keymaps.quit]
 

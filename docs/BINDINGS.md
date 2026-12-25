@@ -79,6 +79,9 @@ via `require("replacer").setup({ keymaps = { ... } })`, see
 | Filter results (stacked path / content clauses) | `keymaps.filter` | `<C-f>` | Yes via fzf action | Yes real Neovim keymap |
 | Close the picker | `keymaps.quit` | `<Esc>` | Yes (2nd `<Esc>`; 1st leaves terminal-insert, fixed) | Yes (2nd `<Esc>`; 1st leaves insert mode, fixed) |
 
+`replace_and_reopen` takes the entry under the cursor, also while other entries
+are marked. The reopened list starts without marks and with an empty query.
+
 `replace_and_reopen` defaults to a modifier key (`<C-r>`), not a bare letter
 like `r`: both pickers' query line is live text input, so a bare letter
 would swallow that character instead of reaching the search box.
