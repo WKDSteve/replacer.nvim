@@ -45,7 +45,29 @@ local function without_quarantine(fn)
   local name = "lib.nvim.fs.quarantine"
   local loaded, preload = package.loaded[name], package.preload[name]
   package.loaded[name] = nil
+  -- lib.nvim.fs.may_replace holds its own reference to it, so that one has to be loaded anew
+  local dependent = "lib.nvim.fs.may_replace"
+  local kept = package.loaded[dependent]
+  package.loaded[dependent] = nil
   package.preload[name] = function()
+    error("not there")
+  end
+  local ok, err = pcall(fn)
+  package.loaded[name], package.preload[name] = loaded, preload
+  package.loaded[dependent] = kept
+  assert(ok, err)
+end
+
+---Run `fn` with `require("lib.nvim.fs.may_replace")` answering `module`, or failing when it is nil (an older
+---lib.nvim).
+local function with_lib_may_replace(module, fn)
+  local name = "lib.nvim.fs.may_replace"
+  local loaded, preload = package.loaded[name], package.preload[name]
+  package.loaded[name] = nil
+  package.preload[name] = function()
+    if module then
+      return module
+    end
     error("not there")
   end
   local ok, err = pcall(fn)
@@ -136,6 +158,36 @@ for _, case in ipairs(cases) do
   case.write()
   check(case.name .. ": no copy of valid data with a BOM", read(path .. ".corrupt") == nil)
   check(case.name .. ": and its entry is kept", read(path):find("keep", 1, true) ~= nil)
+end
+
+-- lib.nvim.fs.may_replace decides; an older lib.nvim copies nothing, so a broken file stays
+for _, case in ipairs(cases) do
+  local path = case.path
+  local valid = case.name == "history" and '[{"old":"keep","new":"me"}]'
+    or '{"keep":{"old":"keep","new":"me"}}'
+  write(path, valid)
+  with_lib_may_replace(function()
+    return false, nil, "lib says no"
+  end, case.write)
+  check(
+    case.name .. ": lib.nvim.fs.may_replace is asked and obeyed",
+    read(path) == valid,
+    read(path)
+  )
+  with_lib_may_replace(nil, function()
+    vim.fn.delete(path .. ".corrupt")
+    write(path, "{ broken four")
+    case.write()
+    check(
+      case.name .. ": an older lib.nvim leaves a broken file as it is",
+      read(path) == "{ broken four",
+      read(path)
+    )
+    check(case.name .. ": and makes no copy", read(path .. ".corrupt") == nil)
+    write(path, valid)
+    case.write()
+    check(case.name .. ": and still saves a healthy one", read(path) ~= valid, read(path))
+  end)
 end
 
 -- a write that fails is not reported as saved
