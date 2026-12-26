@@ -78,6 +78,9 @@ See `.github/workflows/ci.yml` for the CI call.
 - `tree_action_spec.lua` — the action `replacer.replace` at
   `lib.nvim.tree.registry`: what `setup()` registers (`tree` option, key,
   `false`), the two questions and the `:Replace` it runs on a node.
+- `subprocess_limits_spec.lua` — the blocking calls outside the search have a time
+  limit: a `rg --files`/`--type-list` or `fzf --filter` run that hits it or is
+  killed searches and writes nothing, and says so.
 - `spec_coverage.lua` — every script under `TESTS/` is matched by
   `spec_pattern` of `.testing.lua` (or is a listed helper, which must not be).
 - `refine_wiring.lua` — `replacer.pickers.common`'s `without()` and the

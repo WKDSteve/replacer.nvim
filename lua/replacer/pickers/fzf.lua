@@ -33,12 +33,16 @@ local function to_fzf_key(nvim_key)
   return s
 end
 
+-- Time limit of the fzf run that checks the query. It only filters the rows of the picker.
+local FILTER_TIMEOUT_MS = 10000
+
 ---@internal
 --- Whether the query typed into fzf matches no row at all, asked of fzf itself. false when there is no query,
---- or when fzf cannot say (only its "no match" exit counts).
+--- or when fzf cannot say (only its "no match" exit counts). nil when the check was cut short (time limit,
+--- signal): then nothing is known and nothing must be written.
 ---@param call table|nil  the options fzf-lua hands an action: `last_query`, `fzf_bin`, `fzf_opts`
 ---@param source string[] the rows of the picker
----@return boolean
+---@return boolean|nil
 local function query_matches_nothing(call, source)
   local query = call and call.last_query
   if type(query) ~= "string" or query == "" then
@@ -64,9 +68,16 @@ local function query_matches_nothing(call, source)
     end
   end
   local ok, res = pcall(function()
-    return vim.system(cmd, { stdin = table.concat(source, "\n") .. "\n" }):wait()
+    local opts = { stdin = table.concat(source, "\n") .. "\n", timeout = FILTER_TIMEOUT_MS }
+    return vim.system(cmd, opts):wait()
   end)
-  return ok and res.code == 1
+  if not ok then
+    return false
+  end
+  if not res or res.code == 124 or (res.signal or 0) ~= 0 then
+    return nil
+  end
+  return res.code == 1
 end
 
 ---@internal
@@ -303,7 +314,12 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
         return
       end
       -- With a query that matches nothing, fzf still hands over the marked rows: none of them is on screen.
-      if query_matches_nothing(fzf_call, source) then
+      local nothing_shown = query_matches_nothing(fzf_call, source)
+      if nothing_shown == nil then
+        notify.warn(require("replacer.messages").fmt(cfg, "filter_unanswered", #chosen))
+        return
+      end
+      if nothing_shown then
         notify.warn(require("replacer.messages").fmt(cfg, "marked_hidden", #chosen))
         return
       end

@@ -105,6 +105,7 @@ verbatim rather than raising.
 | `confirm_all_short` | `Apply replacement to ALL %d spot(s)?` | spots |
 | `confirm_marked` | `Apply %d marked spot(s) across %d file(s)?` | spots, files |
 | `confirm_spots` | `Apply %d spot(s) across %d file(s)?` | spots, files |
+| `filter_unanswered` | `fzf did not finish checking the query, nothing replaced (%d spot(s) chosen)` | spots |
 | `marked_hidden` | `%d marked spot(s) hidden by the query, nothing replaced` | spots |
 | `reopen_unclear` | `the entry under the cursor is not clear, nothing replaced` | — |
 | `cancelled` | `cancelled` | — |

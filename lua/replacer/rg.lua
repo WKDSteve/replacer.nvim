@@ -284,11 +284,11 @@ end
 --- The exit code of a finished rg. `vim.system` reports a process a signal ended (killed, cancelled) as
 --- `code = 0, signal = N`, on Windows as `code = 1, signal = N`, and 1 is rg's "no match"; its output is cut
 --- short, so it counts as failed (128 + N, what a shell says).
----@param obj vim.SystemCompleted|nil
+---@param obj vim.SystemCompleted|nil  nil: it did not end, not even when killed at its time limit
 ---@return integer
 local function exit_code(obj)
   if not obj then
-    return 1
+    return 124
   end
   local signal = obj.signal or 0
   return signal ~= 0 and 128 + signal or obj.code
@@ -592,15 +592,40 @@ end
 ---@field collect fun(old: string, roots: string[], cfg: RP_RG_Config): RP_Match[], RP_Error|nil
 ---@field collect_async fun(old: string, roots: string[], cfg: RP_RG_Config, on_done: fun(items: RP_Match[]|nil, err: RP_Error|nil))
 
+-- Time limits of the two blocking rg calls behind `--type`/`--glob`/`--exclude` on named files. Neither searches
+-- contents: one prints rg's type table, one lists a single folder. When a limit hits, nothing is searched.
+local TYPE_LIST_TIMEOUT_MS = 10000
+local LIST_TIMEOUT_MS = 30000
+
+---@internal
+--- Why a blocking rg call that did not succeed failed, in words; never empty.
+---@param obj vim.SystemCompleted|nil
+---@param what string
+---@param limit_ms integer
+---@return string
+local function why_failed(obj, what, limit_ms)
+  if not obj or obj.code == 124 then
+    return string.format("%s did not finish within %d s", what, limit_ms / 1000)
+  end
+  if (obj.signal or 0) ~= 0 then
+    return string.format("%s was ended by signal %d", what, obj.signal)
+  end
+  if obj.stderr and obj.stderr:match("%S") then
+    return obj.stderr
+  end
+  return string.format("%s exited with %d", what, obj.code)
+end
+
 ---@internal
 --- A match of a file name against the ripgrep types in `cfg.file_types`, from `rg --type-list`.
 ---@param cfg RP_RG_Config
 ---@return (fun(name: string): boolean)|nil matches
 ---@return string|nil why  # why rg could not say
 local function rg_type_matcher(cfg)
-  local obj = vim.system({ "rg", "--type-list" }, spawn_env.apply({ text = true })):wait()
-  if obj.code ~= 0 then
-    return nil, obj.stderr
+  local opts = spawn_env.apply({ text = true, timeout = TYPE_LIST_TIMEOUT_MS })
+  local obj = vim.system({ "rg", "--type-list" }, opts):wait()
+  if exit_code(obj) ~= 0 then
+    return nil, why_failed(obj, "rg --type-list", TYPE_LIST_TIMEOUT_MS)
   end
   local of_type = {} ---@type table<string, string>
   for line in (obj.stdout or ""):gmatch("[^\r\n]+") do
@@ -665,18 +690,20 @@ local function filtered_roots(roots, cfg)
       end
     end
     args[#args + 1] = dir
-    local obj = vim.system(args, spawn_env.apply({ text = true })):wait()
+    local opts = spawn_env.apply({ text = true, timeout = LIST_TIMEOUT_MS })
+    local obj = vim.system(args, opts):wait()
+    local code = exit_code(obj) -- a list cut short (time limit, signal) is a failure, not a shorter list
     -- 1: nothing in this folder passes. 2 with only unreadable paths (a broken link beside the file): the list holds
-    local unreadable_only = obj.code == 2
-    for line in (obj.stderr or ""):gmatch("[^\r\n]+") do
+    local unreadable_only = code == 2
+    for line in (obj and obj.stderr or ""):gmatch("[^\r\n]+") do
       unreadable_only = unreadable_only and line:find("(os error ", 1, true) ~= nil
     end
-    if obj.code ~= 0 and obj.code ~= 1 and not unreadable_only then
-      why = obj.stderr or ("rg exited with " .. tostring(obj.code))
+    if code ~= 0 and code ~= 1 and not unreadable_only then
+      why = why_failed(obj, "rg --files", LIST_TIMEOUT_MS)
       return false
     end
     local names = {}
-    for line in (obj.stdout or ""):gmatch("[^\r\n]+") do
+    for line in (obj and obj.stdout or ""):gmatch("[^\r\n]+") do
       names[fold(vim.fn.fnamemodify(line, ":t"))] = true
     end
     return names

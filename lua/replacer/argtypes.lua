@@ -23,6 +23,9 @@
 
 local composer = require("lib.nvim.bindings.usercmd.composer")
 local job = require("lib.nvim.system.job")
+local notify = require("replacer.util.notify")
+
+local TYPE_LIST_TIMEOUT_MS = 2000
 
 local M = {}
 
@@ -60,8 +63,21 @@ local function ripgrep_types()
   local ok, res = pcall(job.start_blocking, {
     command = "rg",
     args = { "--type-list" },
-    timeout_ms = 2000,
+    timeout_ms = TYPE_LIST_TIMEOUT_MS,
   })
+  -- Cut short (time limit, signal): whatever it printed is not the whole list.
+  if ok and (type(res) ~= "table" or res.code == 124 or (res.signal or 0) ~= 0) then
+    rg_types = false
+    vim.schedule(function()
+      notify.warn(
+        string.format(
+          "rg --type-list did not finish (limit %d s): no completion for --type in this session",
+          TYPE_LIST_TIMEOUT_MS / 1000
+        )
+      )
+    end)
+    return {}
+  end
   if not ok or type(res) ~= "table" or res.code ~= 0 or type(res.stdout) ~= "string" then
     rg_types = false
     return {}

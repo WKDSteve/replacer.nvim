@@ -222,6 +222,8 @@ not a git stash, so it never touches unrelated uncommitted work.
 
 `--type`, `--glob` and `--exclude` also hold for a file that is named as the scope, although ripgrep itself would search
 it.
+To do that, replacer asks rg for its type table (limit 10 s) and for the files of the named file's folder (limit 30 s).
+If rg does not answer in time, fails or is killed, you get an error that says so and nothing is searched or replaced.
 
 ## Debugging
 

@@ -224,7 +224,8 @@ Flag names complete, including at a bare `--`, which is the one keystroke where
 - **`--type=`** offers ripgrep's own type names, probed once per session from
   `rg --type-list`. Validation accepts anything you type, deliberately —
   checking against the probed list would reject a type from your own
-  `--type-add`.
+  `--type-add`. The probe has a limit of 2 s; if rg does not answer, a warning says so and `--type=` has no
+  completion for the rest of the session.
 - **`--changed=`** offers comma-joinable kinds and drops the ones already
   named, so a second `<Tab>` cannot produce `staged,staged`.
 - **`--export=`** completes as a path rather than as a file, because it names

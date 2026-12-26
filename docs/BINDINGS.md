@@ -121,7 +121,9 @@ the whole list. The dialog starts on "No".
 While the query matches nothing, `<CR>` writes no marked entry and says that
 the marks are hidden. Telescope keeps the picker open; fzf-lua has closed it by
 then. A query that matches other entries hides marks only in part: `<CR>` writes
-the marked ones, on screen or not.
+the marked ones, on screen or not. In fzf-lua the query is checked by a second
+fzf run; if that does not finish within 10 s or is killed, nothing is written
+and a warning says so.
 
 `replace_and_reopen` defaults to a modifier key (`<C-r>`), not a bare letter
 like `r`: both pickers' query line is live text input, so a bare letter

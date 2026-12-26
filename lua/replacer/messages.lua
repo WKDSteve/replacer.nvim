@@ -19,6 +19,7 @@ M.DEFAULTS = {
   confirm_marked = "Apply %d marked spot(s) across %d file(s)?",
   confirm_spots = "Apply %d spot(s) across %d file(s)?",
   marked_hidden = "%d marked spot(s) hidden by the query, nothing replaced",
+  filter_unanswered = "fzf did not finish checking the query, nothing replaced (%d spot(s) chosen)",
   reopen_unclear = "the entry under the cursor is not clear, nothing replaced",
   cancelled = "cancelled",
   result = "%d spot(s) in %d file(s)",
