@@ -108,7 +108,7 @@ In picker (Telescope/fzf-lua):
     <M-a>     Toggle the selection of everything the query shows
     <C-a>     Replace all matches at once
 
-Keys other than <CR> are configurable via `keymaps` in setup(), see
+Keys other than <CR> and <M-a> are configurable via `keymaps` in setup(), see
 |replacer-mappings| and docs/BINDINGS.md.
 
 ==============================================================================
