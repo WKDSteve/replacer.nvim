@@ -250,6 +250,7 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
           common.session_end(rstate)
           return
         end
+        require("replacer.checkpoint").before_apply(cfg, chosen)
         apply_func(chosen, new_text, cfg.write_changes, common.session_result(rstate, cfg))
       end,
     })
@@ -290,6 +291,9 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
         return
       end
       common.session_hold(rstate)
+      if #chosen > 1 then
+        require("replacer.checkpoint").before_apply(cfg, chosen)
+      end
       apply_func(chosen, new_text, cfg.write_changes, common.session_result(rstate, cfg))
     end,
     [key_all] = function()
@@ -305,6 +309,7 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
         return
       end
       common.session_hold(rstate)
+      require("replacer.checkpoint").before_apply(cfg, all)
       apply_func(all, new_text, cfg.write_changes, common.session_result(rstate, cfg))
     end,
     [key_reopen] = {

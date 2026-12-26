@@ -257,16 +257,7 @@ local function apply_all(ctx)
   local request, cfg, items = ctx.request, ctx.cfg, ctx.items
   local finish, finish_applied, apply_func = ctx.finish, ctx.finish_applied, ctx.apply_func
 
-  if cfg.checkpoint then
-    local ok_cp, id = pcall(function()
-      return require("replacer.checkpoint").create(items)
-    end)
-    if ok_cp and id then
-      notify.info(string.format("checkpoint '%s' created — :ReplaceUndo to revert", id))
-    else
-      notify.warn("failed to create a checkpoint — proceeding without one")
-    end
-  end
+  require("replacer.checkpoint").before_apply(cfg, items)
 
   local function applied(files, spots)
     common.notify_result(files, spots, cfg)

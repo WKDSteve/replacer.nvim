@@ -200,6 +200,54 @@ do
 end
 
 --------------------------------------------------------------------------------
+-- --checkpoint also holds for the picker's apply-all and a marked apply, not only for the ! form
+--------------------------------------------------------------------------------
+do
+  local fzf_calls = {}
+  package.loaded["fzf-lua"] = {
+    fzf_exec = function(source, opts)
+      fzf_calls[#fzf_calls + 1] = { source = source, opts = opts }
+    end,
+  }
+  local snapshots = {}
+  package.loaded["replacer.checkpoint"] = {
+    before_apply = function(cfg, items)
+      if cfg.checkpoint then
+        snapshots[#snapshots + 1] = #items
+      end
+    end,
+  }
+  local fzfp = require("replacer.pickers.fzf")
+  local items = {
+    { id = 1, path = tmp .. "/a.txt", lnum = 1, col0 = 0, old = "foo", line = "foo" },
+    { id = 2, path = tmp .. "/b.txt", lnum = 1, col0 = 0, old = "foo", line = "foo" },
+  }
+  for _, confirm_all in ipairs({ false, true }) do
+    snapshots = {}
+    fzfp.run(
+      "foo",
+      items,
+      "bar",
+      { keymaps = {}, write_changes = true, confirm_all = confirm_all, checkpoint = true },
+      function() end
+    )
+    local call = fzf_calls[#fzf_calls]
+    answer_with = true
+    call.opts.actions["ctrl-a"]()
+    call.opts.actions["default"]({ call.source[1], call.source[2] })
+    call.opts.actions["default"]({ call.source[1] })
+    check(
+      "fzf checkpoint (confirm_all="
+        .. tostring(confirm_all)
+        .. "): apply-all and marked apply, not a single one",
+      #snapshots == 2 and snapshots[1] == 2 and snapshots[2] == 2,
+      vim.inspect(snapshots)
+    )
+  end
+  package.loaded["replacer.checkpoint"] = nil
+end
+
+--------------------------------------------------------------------------------
 -- 2) replacer.pickers.fzf: apply_all with confirm_all = true (real
 --    ui.kit.confirm stub, both No and Yes), and the filter guard when
 --    pickers.nvim is not on the runtimepath (deliberately not resolved in
@@ -641,7 +689,20 @@ do
   check("telescope.apply_all (confirm_all=true, answer=No): does not apply", #applied == 0)
 
   answer_with = true
+  local snapshots = {}
+  local real_checkpoint = package.loaded["replacer.checkpoint"]
+  package.loaded["replacer.checkpoint"] = {
+    before_apply = function(_, chosen)
+      snapshots[#snapshots + 1] = #chosen
+    end,
+  }
   p1.__maps["<C-a>"]["i"]()
+  package.loaded["replacer.checkpoint"] = real_checkpoint
+  check(
+    "telescope.apply_all: asks for the checkpoint before it applies",
+    #snapshots == 1,
+    vim.inspect(snapshots)
+  )
   check(
     "telescope.apply_all (confirm_all=true, answer=Yes): applies through the real confirm flow",
     #applied == 1 and #applied[1] == 1

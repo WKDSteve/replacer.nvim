@@ -183,6 +183,9 @@ local function run(items, new_text, cfg, apply_func, rstate)
           end
           common.session_hold(rstate)
           actions.close(prompt_bufnr)
+          if #chosen > 1 then
+            require("replacer.checkpoint").before_apply(cfg, chosen)
+          end
           apply_func(chosen, new_text, cfg.write_changes, common.session_result(rstate, cfg))
         else
           if not sel.value then
@@ -235,6 +238,7 @@ local function run(items, new_text, cfg, apply_func, rstate)
                 common.session_end(rstate)
                 return
               end
+              require("replacer.checkpoint").before_apply(cfg, items)
               apply_func(items, new_text, cfg.write_changes, common.session_result(rstate, cfg))
             end,
           })
@@ -242,6 +246,7 @@ local function run(items, new_text, cfg, apply_func, rstate)
         end
         common.session_hold(rstate)
         actions.close(prompt_bufnr)
+        require("replacer.checkpoint").before_apply(cfg, items)
         apply_func(items, new_text, cfg.write_changes, common.session_result(rstate, cfg))
       end
       local key_all = keys.apply_all or "<C-a>"

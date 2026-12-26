@@ -361,4 +361,7 @@ function M.collect_async(old, roots, cfg, on_done)
   step()
 end
 
+--- Whether a file passes the search filters (for a file that is named, not listed).
+M.passes_filters = passes_filters
+
 return M

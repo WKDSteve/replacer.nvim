@@ -143,6 +143,23 @@ end
 -- List / Undo
 --------------------------------------------------------------------------------
 
+--- The snapshot before an apply of many matches at once, when `--checkpoint` or the option asks for one: the `!` form
+--- and the picker's apply-all both go through here. A snapshot that fails is said, and the apply goes on.
+---@param cfg RP_Config
+---@param items RP_Match[]
+---@return nil
+function M.before_apply(cfg, items)
+  if not cfg.checkpoint then
+    return
+  end
+  local ok, id = pcall(M.create, items)
+  if ok and id then
+    notify.info(string.format("checkpoint '%s' created — :ReplaceUndo to revert", id))
+  else
+    notify.warn("failed to create a checkpoint — proceeding without one")
+  end
+end
+
 --- List existing checkpoint ids, most recent first (id is a sortable
 --- timestamp prefix).
 ---@return string[]

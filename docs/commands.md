@@ -67,8 +67,8 @@ default off for this run, except `--dry`, `--all`, `--to-quickfix` and
 | `--to-quickfix` / `--to-loclist` | Send matches to the quickfix/location list and open it. Never writes |
 | `--safe` | Skip read-only, oversized and binary files |
 | `--max-filesize=<bytes>` | Override the safe-mode size threshold for this run |
-| `--confirm-per-file` | ALL-mode: ask All/Skip/Only-some/Quit per file |
-| `--checkpoint` | ALL-mode: snapshot every touched file first, for `:ReplaceUndo` |
+| `--confirm-per-file` | ALL-mode (`:Replace!`) only: ask All/Skip/Only-some/Quit per file. The picker's apply-all does not ask per file |
+| `--checkpoint` | Snapshot every touched file before `:Replace!`, the picker's apply-all or a marked apply, for `:ReplaceUndo` |
 | `--lsp` | Try an LSP rename for identifier-shaped matches, falling back to plain text |
 | `--also-rename-file` | Single-file scope only: offer to rename the file itself the same way |
 
@@ -214,10 +214,14 @@ Of the flags of `:Replace` it acts on `--dry`, `--all`, `--hidden` and
 | --- | --- |
 | `:ReplaceUndo [id]` | Restore files from a `--checkpoint` snapshot. Most recent when `[id]` is omitted; `<Tab>` completes existing ids |
 
-`--checkpoint` snapshots every file an ALL-mode apply is about to touch
-(byte-exact, buffer content preferred over disk) into
+`--checkpoint` snapshots every file that `:Replace!`, the picker's apply-all or an apply of several marked entries is
+about to touch
+(byte-exact, buffer content preferred over disk; a single entry taken in the picker makes none) into
 `stdpath("data")/replacer/checkpoints/<id>/`. It is a plain file snapshot,
 not a git stash, so it never touches unrelated uncommitted work.
+
+`--type`, `--glob` and `--exclude` also hold for a file that is named as the scope, although ripgrep itself would search
+it.
 
 ## Debugging
 

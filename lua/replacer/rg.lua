@@ -593,6 +593,70 @@ end
 ---@field collect_async fun(old: string, roots: string[], cfg: RP_RG_Config, on_done: fun(items: RP_Match[]|nil, err: RP_Error|nil))
 
 ---@internal
+--- The roots without the named files that `--type`, `--glob` and `--exclude` leave out. ripgrep searches a file it is
+--- given whatever these say, so `rg --files` is asked, per folder, which of them pass; the native backend has its own
+--- filter. When rg cannot answer (an unknown type), the roots stay, and the search itself reports why.
+---@param roots string[]
+---@param cfg RP_RG_Config
+---@return string[]
+local function filtered_roots(roots, cfg)
+  if #(cfg.file_types or {}) == 0 and #(cfg.globs or {}) == 0 and #(cfg.exclude or {}) == 0 then
+    return roots
+  end
+  local native = pick_backend(cfg) ~= "ripgrep"
+  local listed = {} ---@type table<string, table<string, boolean>|false>
+  local fold = vim.fn.has("win32") == 1 and string.lower or function(s)
+    return s
+  end
+
+  ---@param dir string
+  ---@return table<string, boolean>|false
+  local function passing(dir)
+    local args = { "rg", "--files", "--hidden", "--no-ignore", "--max-depth", "1" }
+    for _, ft in ipairs(cfg.file_types or {}) do
+      vim.list_extend(args, { "--type", ft })
+    end
+    local all = build_rg_args("", {}, cfg)
+    for i, arg in ipairs(all) do
+      if arg == "--glob" then
+        vim.list_extend(args, { arg, all[i + 1] })
+      end
+    end
+    args[#args + 1] = dir
+    local obj = vim.system(args, spawn_env.apply({ text = true })):wait()
+    -- 1: nothing in this folder passes
+    if obj.code ~= 0 and obj.code ~= 1 then
+      return false
+    end
+    local names = {}
+    for line in (obj.stdout or ""):gmatch("[^\r\n]+") do
+      names[fold(vim.fn.fnamemodify(line, ":t"))] = true
+    end
+    return names
+  end
+
+  local kept = {} ---@type string[]
+  for _, root in ipairs(roots) do
+    local keep = true
+    if vim.fn.isdirectory(root) == 0 and vim.fn.filereadable(root) == 1 then
+      if native then
+        keep = vimgrep.passes_filters(root, cfg)
+      elseif vim.system then
+        local dir = vim.fn.fnamemodify(root, ":p:h")
+        if listed[dir] == nil then
+          listed[dir] = passing(dir)
+        end
+        keep = listed[dir] == false or listed[dir][fold(vim.fn.fnamemodify(root, ":t"))] == true
+      end
+    end
+    if keep then
+      kept[#kept + 1] = root
+    end
+  end
+  return kept
+end
+
+---@internal
 --- One entry per search backend, keyed by what `pick_backend` returns. A third
 --- backend is one more entry here; the public functions below do not branch on
 --- backend names.
@@ -634,6 +698,11 @@ end
 ---@param cfg RP_RG_Config
 ---@return RP_Match[], RP_Error|nil
 function M.collect(old, roots, cfg)
+  roots = filtered_roots(roots, cfg)
+  if #roots == 0 then
+    -- never hand rg no path at all: it would search the working directory
+    return {}, nil
+  end
   local buffered = modified_buffer_matches(old, roots, cfg)
   if buffered then
     return buffered, nil
@@ -653,6 +722,11 @@ end
 ---@param on_done fun(items: RP_Match[]|nil, err: RP_Error|nil)
 ---@return nil
 function M.collect_async(old, roots, cfg, on_done)
+  roots = filtered_roots(roots, cfg)
+  if #roots == 0 then
+    on_done({}, nil)
+    return
+  end
   local buffered = modified_buffer_matches(old, roots, cfg)
   if buffered then
     on_done(buffered, nil)
@@ -683,6 +757,11 @@ end
 ---@param on_done fun(items: RP_Match[]|nil, err: RP_Error|nil)
 ---@return nil
 function M.collect_streaming(old, roots, cfg, on_batch, on_done)
+  roots = filtered_roots(roots, cfg)
+  if #roots == 0 then
+    on_done({}, nil)
+    return
+  end
   local buffered = modified_buffer_matches(old, roots, cfg)
   if buffered then
     if #buffered > 0 then
