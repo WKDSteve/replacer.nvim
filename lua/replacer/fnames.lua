@@ -155,6 +155,15 @@ end
 -- Apply
 --------------------------------------------------------------------------------
 
+---Whether `to` is only another upper and lower case of the name `from` has. False in doubt.
+---@param from string
+---@param to string
+---@return boolean
+local function is_respelling(from, to)
+  local found, mutate = pcall(require, "lib.nvim.cross.fs.mutate")
+  return found and type(mutate.is_respelling) == "function" and mutate.is_respelling(from, to)
+end
+
 --- Perform the renames. The buffers of a renamed file follow; for a renamed
 --- directory, so does every buffer of a file below it. One that cannot is named
 --- in `errors`.
@@ -183,22 +192,16 @@ function M.apply(matches)
     -- replaces an existing destination otherwise, so a stale plan would
     -- destroy a file it never planned to touch.
     --
-    -- A case-only rename ("Config.lua" -> "config.lua") is not a collision:
-    -- on a case-insensitive, case-preserving filesystem (NTFS, default
-    -- APFS) new_path resolves to old_path itself, so fs_lstat(new_path)
-    -- finds a file that "already exists" -- because it IS old_path. dev+ino
-    -- identity tells the two apart from a genuine, different destination.
+    -- A case-only rename ("Config.lua" -> "config.lua") is not a collision: where case is ignored new_path
+    -- is old_path itself. Device and inode alone cannot tell that: a Lua number does not hold every file
+    -- number of Windows exactly, so two files can look like one. `is_respelling` also asks the folder for
+    -- one single entry of that name; with a lib.nvim that lacks it, the target counts as taken.
     --
     -- lstat, not stat: a link whose target is missing is there all the same.
-    local new_stat = uv.fs_lstat(m.new_path)
-    if new_stat then
-      local old_stat = uv.fs_lstat(m.old_path)
-      local same_file = old_stat and old_stat.dev == new_stat.dev and old_stat.ino == new_stat.ino
-      if not same_file then
-        errors[#errors + 1] =
-          string.format("%s -> %s skipped (destination already exists)", m.old_path, m.new_path)
-        goto continue
-      end
+    if uv.fs_lstat(m.new_path) and not is_respelling(m.old_path, m.new_path) then
+      errors[#errors + 1] =
+        string.format("%s -> %s skipped (destination already exists)", m.old_path, m.new_path)
+      goto continue
     end
 
     -- looked up before the rename: the path is gone afterwards

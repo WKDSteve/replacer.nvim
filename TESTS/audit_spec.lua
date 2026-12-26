@@ -447,6 +447,36 @@ it("ReplaceFNames: a link whose target is missing is not overwritten", function(
   eq("not-mounted/data", vim.uv.fs_readlink(new))
 end)
 
+it("ReplaceFNames: another file with the same rounded file number is not overwritten", function()
+  local fnames = require("replacer.fnames")
+  local old, new = write_file("q2/a_old.txt", "mine\n"), write_file("q2/a_new.txt", "theirs\n")
+  -- what Windows gives when two file numbers above 2^53 are rounded to one
+  local lstat = vim.uv.fs_lstat
+  vim.uv.fs_lstat = function(path, ...)
+    local stat = lstat(path, ...)
+    if stat and vim.fs.normalize(path) == vim.fs.normalize(new) then
+      local other = lstat(old)
+      stat.dev, stat.ino = other.dev, other.ino
+    end
+    return stat
+  end
+  local ok, renamed, errors =
+    pcall(fnames.apply, { { old_path = old, new_path = new, is_dir = false } })
+  vim.uv.fs_lstat = lstat
+  assert(ok, renamed)
+  eq({ 0, 1 }, { renamed, #errors })
+  eq({ "theirs" }, vim.fn.readfile(new))
+  eq({ "mine" }, vim.fn.readfile(old))
+end)
+
+it("ReplaceFNames: a name changes its upper and lower case only", function()
+  local fnames = require("replacer.fnames")
+  local old, new = write_file("q3/Readme.txt", "one\n"), tmp .. "/q3/readme.txt"
+  local renamed, errors = fnames.apply({ { old_path = old, new_path = new, is_dir = false } })
+  eq({ 1, 0 }, { renamed, #errors })
+  eq({ "readme.txt" }, vim.fn.readdir(tmp .. "/q3"))
+end)
+
 it("ReplaceFNames: an open file can be saved under its new name", function()
   local fnames = require("replacer.fnames")
   write_file("r/dir_old/in.txt", "one\n")
