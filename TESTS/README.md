@@ -146,6 +146,10 @@ See `.github/workflows/ci.yml` for the CI call.
   `[{scope}]` row after the next argument, and `getcompletion()` offers the
   scopes only from there on. Also pins that `command.tokenize` and composer's `split_quoted` cut a corpus of lines identically and that `<Tab>` inside an open quote offers nothing; `surround_smoke.lua` drives a quoted, flag-looking pattern through the real commands.
 
+- `engine_follow_spec.lua` — which picker a run opens (`pickers/engine.lua`): an explicit `engine`, else the
+  one pickers.nvim is set to, else fzf-lua before Telescope, with every plugin as a stand-in, and that the run
+  itself opens it.
+
 ## Present but not run by CI
 
 - `resolve_lib_nvim.lua` / `resolve_ui_nvim.lua` — shared `dofile()` helpers,
@@ -183,6 +187,13 @@ where lazy.nvim installs.
 - `replace-telescope` / `replace-fzf` — the picker as it is drawn: rows,
   preview with the match marked, the query, and every key up to the files.
   Needs telescope.nvim and plenary.nvim, or fzf-lua and fzf.
+- `replace-telescope-no-surprise` — no write on a click or double click; `<CR>`, `<C-r>` and `<C-a>` ask in
+  Telescope's normal mode.
+- `replace-telescope-same-marks` / `replace-fzf-same-marks` — `<Tab>`, `<S-Tab>` and `<M-a>` change the same
+  matches in both pickers, also in fzf's bottom-up layout; fzf-lua searches behind a tab.
+- `replace-telescope-path` — telescope searches the path as shown, and `<C-q>`, `<M-q>`, `<C-v>` work on the
+  entries.
+- `replace-engine-follows-pickers` — `engine = "auto"` with the real pickers.nvim, fzf-lua and telescope.nvim.
 - `replace-tree-real` — the tree action, on the key and in the context menu:
   only the matches of the node, one `rg` per run, and the editor takes keys
   while it runs. Needs filetree.nvim and telescope.nvim.

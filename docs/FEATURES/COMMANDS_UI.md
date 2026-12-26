@@ -66,10 +66,16 @@ the option float cut the line the way the handler does.
 
 ## Picker engine auto-detection
 
-`engine = "auto"` picks fzf-lua when installed, else Telescope — set
-explicitly to `"fzf"`/`"telescope"` to skip the detection.
+`engine = "auto"` takes the picker
+[pickers.nvim](https://github.com/WKDSteve/pickers.nvim) is set to
+(`"telescope"`, `"fzf"`, or with `"native"` the engine it falls back on).
+pickers.nvim's own `"auto"`, `"snacks"` (replacer has no picker on it) and a
+missing pickers.nvim leave replacer's order: fzf-lua when installed, else
+Telescope. Set `"fzf"`/`"telescope"` to skip all of it. The same keys change
+the same places in both pickers, see
+[BINDINGS.md](../BINDINGS.md#picker-keymaps).
 
-- **Module:** `dispatch.lua` (`pick_picker`)
+- **Module:** `pickers/engine.lua` (`M.resolve`)
 - **Config:** `opts.engine` (default `"auto"`)
 
 ## Preview-window match highlighting

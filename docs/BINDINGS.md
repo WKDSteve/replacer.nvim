@@ -72,12 +72,39 @@ via `require("replacer").setup({ keymaps = { ... } })`, see
 | Action | Config key | Default | fzf-lua | Telescope |
 | --- | --- | --- | --- | --- |
 | Apply to selection (multi if present, else single) | *(fixed)* | `<CR>` | fzf's own default key | Telescope's own default key |
+| Mark / unmark everything the query shows | *(fixed)* | `<M-a>` | fzf-lua's own `toggle-all` | replacer's keymap; a `<M-a>` of your Telescope setup stays yours |
 | Toggle select + move to next | `keymaps.toggle_select` | `<Tab>` | Yes (fzf's multi-select toggle, bound through fzf-lua's `keymap.fzf`) | Yes real Neovim keymap |
 | Toggle select + move to previous | `keymaps.toggle_select_prev` | `<S-Tab>` | Yes (fzf's multi-select toggle, bound through fzf-lua's `keymap.fzf`) | Yes real Neovim keymap |
 | Apply to ALL matches (respects `confirm_all`) | `keymaps.apply_all` | `<C-a>` | Yes via fzf action/`--bind` | Yes real Neovim keymap |
 | Apply entry under cursor, reopen with the rest | `keymaps.replace_and_reopen` | `<C-r>` | Yes via fzf action/`--bind` | Yes real Neovim keymap |
 | Filter results (stacked path / content clauses) | `keymaps.filter` | `<C-f>` | Yes via fzf action | Yes real Neovim keymap |
 | Close the picker | `keymaps.quit` | `<Esc>` | Yes (2nd `<Esc>`; 1st leaves terminal-insert, fixed) | Yes (2nd `<Esc>`; 1st leaves insert mode, fixed) |
+
+The same keys mark the same entries in both pickers: "next" and "previous" are
+meant in the order of the list, so `<Tab>` twice from the first entry marks the
+first two. Telescope lists from the bottom up by default (and so does fzf-lua's
+`telescope` profile); there `<Tab>` moves the cursor upwards. Past the first or
+last entry Telescope wraps around by default and fzf only with `--cycle`. With a
+typed query the two fuzzy matchers can rank the entries differently.
+
+Both pickers search what a row shows: the path relative to the working
+directory, line, column and the line itself. A tab in that line counts as a
+space.
+
+**Telescope's normal mode** (after the first `<Esc>`): `<CR>`, `<C-r>` and
+`<C-a>` ask before they write, also with `confirm_all = false`, and the dialog
+starts on "No". A key pressed there as a Vim command (`<C-r>` redo, `<C-a>`
+increment) therefore writes nothing by itself. In fzf-lua's terminal-normal
+mode these keys do not reach fzf and write nothing. With
+`initial_mode = "normal"` the picker starts in that mode, so every write asks.
+
+**Mouse:** neither picker writes on a click. In Telescope a click or double
+click on a row only selects it, a click into the preview does nothing; fzf-lua
+runs with `--no-mouse`.
+
+Telescope's own `<C-q>` / `<M-q>` send all / the marked entries to the quickfix
+list, and `<C-x>` / `<C-v>` / `<C-t>` open the entry's file at the match. None
+of them replaces anything.
 
 `replace_and_reopen` takes the entry under the cursor, also while other entries
 are marked. The reopened list starts without marks and with an empty query.
@@ -87,8 +114,8 @@ not reopen.
 
 With `confirm_all` (the default), `<CR>` asks first, with the dialog of
 `<C-a>`, when it would write more than one entry and either every entry of the
-list or what fzf-lua's `<M-a>` (`toggle-all`) marked. Marking entries one by
-one does not ask, unless that marks the whole list. The dialog starts on "No".
+list or what `<M-a>` marked. Marking entries one by one does not ask, unless
+that marks the whole list. The dialog starts on "No".
 
 While the query matches nothing, `<CR>` writes no marked entry and says that
 the marks are hidden. Telescope keeps the picker open; fzf-lua has closed it by
@@ -113,7 +140,7 @@ the prompt title (`Select matches — path~src · ¬content~test (42/380)`).
 
 **which-key:** if [which-key.nvim](https://github.com/folke/which-key.nvim) is
 installed, its popup shows labels for these keys — with one caveat: fzf-lua's
-`toggle_select`/`apply_all`/`replace_and_reopen`/`filter` are fzf's own
+`<M-a>`/`toggle_select`/`apply_all`/`replace_and_reopen`/`filter` are fzf's own
 terminal-native bindings (consumed by the fzf binary itself, never passing
 through Neovim's keymap layer), so which-key cannot see or label those for the
 fzf backend.

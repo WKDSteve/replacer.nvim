@@ -4,7 +4,8 @@
 
 ---@type RP_Config
 return {
-  -- Picker UI: "auto" picks fzf-lua if present, else telescope.
+  -- Picker UI: "auto" takes the picker pickers.nvim is set to (engine "fzf", "telescope" or "native"), else
+  -- fzf-lua if present, else telescope.
   engine = "auto",
   -- Search backend: "auto" picks ripgrep when available, else vimgrep (native).
   search_engine = "auto",

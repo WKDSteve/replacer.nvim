@@ -57,6 +57,20 @@ function M.without(list, id)
   return out
 end
 
+--- How many files the matches are in.
+---@param list RP_Match[]
+---@return integer
+function M.file_count(list)
+  local seen, count = {}, 0
+  for _, it in ipairs(list) do
+    if not seen[it.path] then
+      seen[it.path] = true
+      count = count + 1
+    end
+  end
+  return count
+end
+
 --------------------------------------------------------------------------------
 -- Display line for list entries
 --------------------------------------------------------------------------------
@@ -71,6 +85,17 @@ function M.format_display(it)
     it.col0 + 1,
     it.line
   )
+end
+
+--- The text both pickers search in a row: the path as the list shows it (not the absolute one), line,
+--- column and the line of the match. A tab is a space: fzf splits its row at tabs, so everything behind the
+--- first tab of a line would be neither shown nor searched.
+---@param it RP_Match
+---@return string
+function M.search_text(it)
+  local text =
+    string.format("%s:%d:%d: %s", vim.fn.fnamemodify(it.path, ":."), it.lnum, it.col0 + 1, it.line)
+  return (text:gsub("\t", " "))
 end
 
 --------------------------------------------------------------------------------

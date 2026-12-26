@@ -394,6 +394,13 @@ end
 --    stubbed (this plugin's wiring, not telescope's rendering, is under
 --    test) instead of a live floating picker.
 --------------------------------------------------------------------------------
+-- The stubbed keys of the Telescope sections are pressed as in the insert mode of its prompt; a headless script
+-- itself is in normal mode, where every write asks.
+local stub_mode = "i"
+vim.api.nvim_get_mode = function()
+  return { mode = stub_mode, blocking = false }
+end
+
 do
   local picker_calls = {}
   local action_counts = { closed = 0, toggled = 0, moved_next = 0, moved_prev = 0 }
@@ -449,10 +456,10 @@ do
     toggle_selection = function()
       action_counts.toggled = action_counts.toggled + 1
     end,
-    move_selection_next = function()
+    move_selection_worse = function()
       action_counts.moved_next = action_counts.moved_next + 1
     end,
-    move_selection_previous = function()
+    move_selection_better = function()
       action_counts.moved_prev = action_counts.moved_prev + 1
     end,
   }
@@ -501,7 +508,11 @@ do
     "telescope.entry_maker: display/ordinal/value are populated",
     entry.value == item1
       and entry.display:find("line 2", 1, true) ~= nil
-      and entry.ordinal:find(item1.path, 1, true) ~= nil,
+      and entry.ordinal == vim.fn.fnamemodify(item1.path, ":.") .. ":2:1: line 2"
+      and entry.filename == item1.path
+      and entry.lnum == 2
+      and entry.col == 1
+      and entry.text == "line 2",
     vim.inspect(entry)
   )
 
@@ -555,12 +566,12 @@ do
   -- toggle_select / toggle_select_prev (default <Tab>/<S-Tab>)
   p1.__maps["<Tab>"]["i"]()
   check(
-    "telescope.toggle_select: toggles and moves to next",
+    "telescope.toggle_select: toggles and moves to the next entry of the list",
     action_counts.toggled == 1 and action_counts.moved_next == 1
   )
   p1.__maps["<S-Tab>"]["i"]()
   check(
-    "telescope.toggle_select_prev: toggles and moves to previous",
+    "telescope.toggle_select_prev: toggles and moves to the previous entry of the list",
     action_counts.toggled == 2 and action_counts.moved_prev == 1
   )
 
@@ -655,8 +666,8 @@ do
     select_default = { replace = function() end },
     close = function() end,
     toggle_selection = function() end,
-    move_selection_next = function() end,
-    move_selection_previous = function() end,
+    move_selection_worse = function() end,
+    move_selection_better = function() end,
   }
   package.loaded["telescope.actions.state"] = {
     get_selected_entry = function()
@@ -707,6 +718,22 @@ do
     "telescope.apply_all (confirm_all=true, answer=Yes): applies through the real confirm flow",
     #applied == 1 and #applied[1] == 1
   )
+
+  -- the same keys in Telescope's normal mode ask also with confirm_all off
+  stub_mode = "n"
+  telescopep.run(
+    items,
+    "y",
+    { keymaps = {}, write_changes = true, confirm_all = false },
+    function(chosen)
+      applied[#applied + 1] = chosen
+    end
+  )
+  local p2 = picker_calls[#picker_calls]
+  answer_with = false
+  p2.__maps["<C-a>"]["n"]()
+  check("telescope normal mode: <C-a> asks, answer=No applies nothing", #applied == 1, #applied)
+  stub_mode = "i"
 end
 
 --------------------------------------------------------------------------------
@@ -880,8 +907,8 @@ do
       end)
     end,
     toggle_selection = function() end,
-    move_selection_next = function() end,
-    move_selection_previous = function() end,
+    move_selection_worse = function() end,
+    move_selection_better = function() end,
   }
   local selected
   package.loaded["telescope.actions.state"] = {

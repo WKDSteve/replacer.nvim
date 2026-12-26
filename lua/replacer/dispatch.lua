@@ -14,25 +14,6 @@ local notify = require("replacer.util.notify")
 local M = {}
 
 ---@internal
---- Resolve the picker UI engine, honoring "auto" (fzf-lua preferred, else telescope).
----@param cfg RP_Config
----@return "fzf"|"telescope"|nil
-local function pick_picker(cfg)
-  local e = cfg.engine or "auto"
-  if e == "fzf" or e == "telescope" then
-    ---@cast e "fzf"|"telescope"
-    return e
-  end
-  if pcall(require, "fzf-lua") then
-    return "fzf"
-  end
-  if pcall(require, "telescope") then
-    return "telescope"
-  end
-  return nil
-end
-
----@internal
 --- Open a read-only scratch split showing diff text.
 ---@param patch string
 local function show_diff_scratch(patch)
@@ -212,7 +193,7 @@ end
 ---@return fun(pick_items: RP_Match[], on_close?: fun())
 local function make_picker_opener(request, cfg, apply_func, finish, finish_applied)
   return function(pick_items, on_close)
-    local engine = pick_picker(cfg)
+    local engine = require("replacer.pickers.engine").resolve(cfg)
     if not engine then
       notify.error("no picker available — install fzf-lua or telescope.nvim")
       if on_close then

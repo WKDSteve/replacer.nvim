@@ -105,6 +105,7 @@ With quotes (spaces, special chars): >vim
 In picker (Telescope/fzf-lua):
     <CR>      Apply to selected entry/entries
     <Tab>     Toggle selection (multi-select)
+    <M-a>     Toggle the selection of everything the query shows
     <C-a>     Replace all matches at once
 
 Keys other than <CR> are configurable via `keymaps` in setup(), see
@@ -480,7 +481,10 @@ engine~
     Default: "auto"
     Values: "auto" | "fzf" | "telescope"
 
-    Picker UI to use. "auto" prefers fzf-lua when installed, else telescope.
+    Picker UI to use. "auto" takes the picker pickers.nvim is set to: its
+    engine "telescope" or "fzf", or with "native" the engine it falls back on.
+    With pickers.nvim's "auto" or "snacks", or without pickers.nvim, "auto"
+    prefers fzf-lua when installed, else telescope.
 
                                             *replacer-config-search_engine*
 search_engine~
@@ -513,8 +517,9 @@ confirm_all~
     Type: boolean
     Default: true
 
-    Ask for confirmation before replacing all matches at once: <C-a>, --all, and
-    in fzf-lua also <CR> after <M-a> (toggle-all) or with every entry marked.
+    Ask for confirmation before replacing all matches at once: <C-a>, --all,
+    and <CR> in the picker after <M-a> or with every entry marked. In
+    Telescope's normal mode every write asks, whatever this is set to.
 
                                                     *replacer-config-hidden*
 hidden~
@@ -793,21 +798,34 @@ lualine / vanilla-statusline snippets.
 ==============================================================================
 8. PICKER MAPPINGS                                      *replacer-mappings*
 
-All keys below except <CR> are configurable: `require("replacer").setup({
-keymaps = { toggle_select=..., toggle_select_prev=..., apply_all=...,
-replace_and_reopen=..., filter=..., quit=... } })`. which-key.nvim (if installed) shows labels for
-these — see docs/BINDINGS.md for exactly which keys are visible to
-which-key per backend.
+All keys below except <CR> and <M-a> are configurable:
+`require("replacer").setup({ keymaps = { toggle_select=...,
+toggle_select_prev=..., apply_all=..., replace_and_reopen=..., filter=...,
+quit=... } })`. which-key.nvim (if installed) shows labels for these — see
+docs/BINDINGS.md for exactly which keys are visible to which-key per backend.
+
+The same keys mark the same entries in both pickers: "next" and "previous" are
+meant in the order of the list (in Telescope's default, bottom-up list <Tab>
+therefore moves upwards). Both search what a row shows: the relative path,
+line, column and the line, a tab counting as a space.
 
                                               *replacer-mappings-telescope*
 Telescope mappings:~
     <CR>      Apply replacement to selected entry/entries (fixed)
+    <M-a>     Toggle all the query shows; <CR> then asks (fixed; a <M-a> of
+              your own Telescope setup stays yours)
     <Tab>     Toggle selection (multi-select mode)         [keymaps.toggle_select]
     <S-Tab>   Toggle selection, move backward              [keymaps.toggle_select_prev]
     <C-a>     Replace all matches at once (with confirmation) [keymaps.apply_all]
     <C-r>     Apply entry under cursor, reopen with the rest [keymaps.replace_and_reopen]
     <C-f>     Filter the results (needs pickers.nvim)      [keymaps.filter]
     <Esc>     1st: switch to normal mode · 2nd (in normal mode): close [keymaps.quit]
+
+In Telescope's normal mode <CR>, <C-r> and <C-a> ask before they write (also
+with confirm_all off; the dialog starts on "No"), so a key meant as a Vim
+command writes nothing by itself. A mouse click or double click only selects a
+row. Telescope's own <C-q>, <M-q> (quickfix list) and <C-x>, <C-v>, <C-t> (open
+the file at the match) replace nothing.
 
 With a `vim.ui.select` or `vim.ui.input` in a floating window, <C-f> closes the
 Telescope picker while you answer and opens it again with the filtered list
@@ -1026,6 +1044,7 @@ config.quiet = true (warnings/errors always show): >lua
     confirm_all           "Apply ALL %d spot(s) across %d file(s)?"   spots, files
     confirm_all_short     "Apply replacement to ALL %d spot(s)?"      spots
     confirm_marked        "Apply %d marked spot(s) across %d file(s)?" spots, files
+    confirm_spots         "Apply %d spot(s) across %d file(s)?"       spots, files
     marked_hidden         "%d marked spot(s) hidden by the query, ..." spots
     reopen_unclear        "the entry under the cursor is not clear, ..." -
     cancelled             "cancelled"                                -

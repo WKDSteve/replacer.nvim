@@ -19,7 +19,7 @@ a config change — see [commands.md](commands.md).
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `engine` | `"auto"｜"fzf"｜"telescope"` | `"auto"` | Picker UI. `"auto"` prefers fzf-lua, else telescope |
+| `engine` | `"auto"｜"fzf"｜"telescope"` | `"auto"` | Picker UI. `"auto"` takes the picker [pickers.nvim](https://github.com/WKDSteve/pickers.nvim) is set to (`"telescope"`, `"fzf"`, or what `"native"` falls back on); else fzf-lua, else telescope |
 | `search_engine` | `"auto"｜"ripgrep"｜"vimgrep"` | `"auto"` | Match collector. `"auto"` prefers ripgrep, else the native vimgrep scan |
 | `stream` | boolean | `false` | Incremental `rg --json` parsing for smoother progress. Ripgrep backend only |
 | `fzf` | table | `{ winopts = { width = 0.85, height = 0.70 } }` | Extra fzf-lua options, merged into the picker opts |
@@ -53,7 +53,7 @@ a config change — see [commands.md](commands.md).
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `write_changes` | boolean | `true` | Write modified buffers on apply; `false` leaves them unsaved for you to review |
-| `confirm_all` | boolean | `true` | Confirm before replacing every match at once (`<C-a>`, `--all`, and `<CR>` in fzf-lua after `<M-a>` or with every entry marked) |
+| `confirm_all` | boolean | `true` | Confirm before replacing every match at once (`<C-a>`, `--all`, and `<CR>` in the picker after `<M-a>` or with every entry marked). In Telescope's normal mode every write asks, whatever this is set to |
 | `confirm_wide_scope` | boolean | `false` | Extra confirmation for a non-buffer (cwd/dir) ALL apply |
 | `confirm_per_file` | boolean | `false` | ALL-mode: ask All/Skip/Only-some/Quit per file. **Supersedes** `confirm_all` and `confirm_wide_scope` when enabled |
 | `checkpoint` | boolean | `false` | ALL-mode: snapshot every touched file first, for `:ReplaceUndo` |
@@ -91,8 +91,7 @@ keymaps = {
 ```
 
 Every one is buffer-local to the picker window; the plugin sets no global
-keymap. `<CR>` (apply to the selection) is fixed — it is each backend's own
-default key. Full table, including which of these which-key can label per
+keymap. `<CR>` (apply to the selection) and `<M-a>` (toggle all) are fixed. Full table, including which of these which-key can label per
 backend: [BINDINGS.md](BINDINGS.md#picker-keymaps).
 
 ## Messages and quiet mode
@@ -105,6 +104,7 @@ verbatim rather than raising.
 | `confirm_all` | `Apply ALL %d spot(s) across %d file(s)?` | spots, files |
 | `confirm_all_short` | `Apply replacement to ALL %d spot(s)?` | spots |
 | `confirm_marked` | `Apply %d marked spot(s) across %d file(s)?` | spots, files |
+| `confirm_spots` | `Apply %d spot(s) across %d file(s)?` | spots, files |
 | `marked_hidden` | `%d marked spot(s) hidden by the query, nothing replaced` | spots |
 | `reopen_unclear` | `the entry under the cursor is not clear, nothing replaced` | — |
 | `cancelled` | `cancelled` | — |
