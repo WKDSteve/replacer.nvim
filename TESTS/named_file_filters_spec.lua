@@ -97,5 +97,25 @@ for _, engine in ipairs(engines) do
 end
 
 vim.fn.delete(root, "rf")
+-- symlinks: a named link is kept by the filter like a file, also with a broken link beside it
+do
+  local uv = vim.uv or vim.loop
+  local linkdir = vim.fn.tempname()
+  vim.fn.mkdir(linkdir, "p")
+  vim.fn.writefile({ "needle" }, linkdir .. "/real.lua")
+  if uv.fs_symlink(linkdir .. "/real.lua", linkdir .. "/link.lua") then
+    uv.fs_symlink(linkdir .. "/gone.lua", linkdir .. "/broken.lua")
+    for _, engine in ipairs(engines) do
+      local got = hits(engine, { linkdir .. "/link.lua" }, { file_types = { "lua" } })
+      check(engine .. ": a named symlink passes --type", got == "link.lua|link.lua|link.lua", got)
+      got = hits(engine, { linkdir .. "/link.lua" }, { globs = { "*.txt" } })
+      check(engine .. ": a named symlink is left out by --glob", got == "||", got)
+    end
+  else
+    print("n/a  no right to create symlinks here")
+  end
+  vim.fn.delete(linkdir, "rf")
+end
+
 print(string.format("\n%d passed, %d failed", pass, fail))
 os.exit(fail == 0 and 0 or 1)

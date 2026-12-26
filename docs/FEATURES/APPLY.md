@@ -46,7 +46,8 @@ prompts go on with the remaining files. No prompt opens over the open picker.
 
 ## Checkpoint + undo
 
-`--checkpoint` snapshots every about-to-be-touched file before an ALL apply;
+`--checkpoint` snapshots every about-to-be-touched file before an ALL apply
+(`--all`, or applying all or several matches in the picker);
 `:ReplaceUndo [id]` restores files from that snapshot (most recent when
 `[id]` is omitted).
 

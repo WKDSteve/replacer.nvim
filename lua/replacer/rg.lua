@@ -612,7 +612,8 @@ local function filtered_roots(roots, cfg)
   ---@param dir string
   ---@return table<string, boolean>|false
   local function passing(dir)
-    local args = { "rg", "--files", "--hidden", "--no-ignore", "--max-depth", "1" }
+    -- "--follow": a named symlink counts like the file it points to; without it the link is not listed at all
+    local args = { "rg", "--files", "--follow", "--hidden", "--no-ignore", "--max-depth", "1" }
     for _, ft in ipairs(cfg.file_types or {}) do
       vim.list_extend(args, { "--type", ft })
     end
@@ -624,8 +625,12 @@ local function filtered_roots(roots, cfg)
     end
     args[#args + 1] = dir
     local obj = vim.system(args, spawn_env.apply({ text = true })):wait()
-    -- 1: nothing in this folder passes
-    if obj.code ~= 0 and obj.code ~= 1 then
+    -- 1: nothing in this folder passes. 2 with only unreadable paths (a broken link beside the file): the list holds
+    local unreadable_only = obj.code == 2
+    for line in (obj.stderr or ""):gmatch("[^\r\n]+") do
+      unreadable_only = unreadable_only and line:find("(os error ", 1, true) ~= nil
+    end
+    if obj.code ~= 0 and obj.code ~= 1 and not unreadable_only then
       return false
     end
     local names = {}

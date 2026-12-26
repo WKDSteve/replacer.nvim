@@ -174,8 +174,9 @@ Keys other than <CR> are configurable via `keymaps` in setup(), see
         --stream | --no-stream               incremental ripgrep --json
                                              parsing for smoother progress
                                              (see |replacer-streaming|)
-        --checkpoint | --no-checkpoint       ALL-mode: snapshot touched files
-                                             first; |:ReplaceUndo| restores them
+        --checkpoint | --no-checkpoint       ALL-mode and apply-all in the picker:
+                                             snapshot touched files first;
+                                             |:ReplaceUndo| restores them
         --type=<ft>      (repeatable)        restrict to a filetype (ripgrep)
         --glob=<pat>     (repeatable)        include glob pattern
         --exclude=<pat>  (repeatable)        exclude path/glob pattern
@@ -912,7 +913,8 @@ enabled. See lua/replacer/perfile.lua.
 Undo Checkpoint~
 
 --checkpoint (or config.checkpoint) snapshots every file about to be
-touched by an --all apply BEFORE any edit happens, so it can be undone: >vim
+touched by an --all apply, or by applying all or several matches in the
+picker, BEFORE any edit happens, so it can be undone: >vim
     :Replace! foo bar cwd --checkpoint
     :ReplaceUndo
 <
