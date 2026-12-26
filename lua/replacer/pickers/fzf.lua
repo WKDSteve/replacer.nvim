@@ -102,19 +102,33 @@ local function drop_marks_action(cfg)
 end
 
 ---@internal
---- Whether the list of rows grows upward from the prompt (fzf's "default" layout): "down" then leads towards
---- the first row, so "mark and go to the next one" has to go up. replacer's own options count first, then the
---- user's fzf-lua setup (its "telescope" profile is such a layout).
+--- The "--layout" a table of fzf-lua options asks for: a string, false (the flag is switched off) or nil.
+---@param options table|nil
+---@return string|false|nil
+local function layout_of(options)
+  if type(options) == "table" and type(options.fzf_opts) == "table" then
+    return options.fzf_opts["--layout"]
+  end
+  return nil
+end
+
+---@internal
+--- Whether the list of rows grows upward from the prompt (fzf's "default" layout, also what it does without
+--- "--layout"): "down" then leads towards the first row, so "mark and go to the next one" has to go up. The
+--- places are read in the order fzf-lua ranks them: replacer's own options, the "defaults" of the user's
+--- fzf-lua setup, its top level (the "telescope" profile is such a layout).
 ---@param cfg RP_Config
 ---@return boolean
 local function list_grows_upward(cfg)
-  local layout = cfg.fzf and cfg.fzf.fzf_opts and cfg.fzf.fzf_opts["--layout"]
-  if layout == nil then
-    local ok, config = pcall(require, "fzf-lua.config")
-    local globals = ok and config.globals or nil
-    layout = globals and globals.fzf_opts and globals.fzf_opts["--layout"]
+  local layout = layout_of(cfg.fzf)
+  local ok, config = pcall(require, "fzf-lua.config")
+  if layout == nil and ok and config.globals then
+    layout = layout_of(config.globals.defaults)
+    if layout == nil then
+      layout = layout_of(config.globals)
+    end
   end
-  return layout == "default"
+  return layout == "default" or layout == false
 end
 
 ---@internal

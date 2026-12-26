@@ -76,6 +76,33 @@ return {
     { wait = [[_G.changed() == "1 2"]], note = "and here too" },
     { wait = [[not _G.floating()]] },
 
+    -- the other places fzf-lua takes a layout from: its setup's "defaults", and the flag switched off
+    -- (fzf's own layout is the bottom-up one)
+    {
+      lua = [[_G.six_matches()
+      require("fzf-lua").setup({ defaults = { fzf_opts = { ["--layout"] = "default" } } })]],
+      note = "bottom-up through the defaults of the fzf-lua setup",
+    },
+    { keys = ":Replace foo bar cwd<CR>" },
+    { wait = "_G.open()" },
+    { input = "<Tab><Tab>" },
+    { wait = [[_G.rows_with("6/6 (2)") == 1]] },
+    { input = "<CR>" },
+    { wait = [[_G.changed() == "1 2"]] },
+    { wait = [[not _G.floating()]] },
+    {
+      lua = [[_G.six_matches()
+      require("fzf-lua").setup({ fzf_opts = { ["--layout"] = false } })]],
+      note = "no --layout at all",
+    },
+    { keys = ":Replace foo bar cwd<CR>" },
+    { wait = "_G.open()" },
+    { input = "<Tab><Tab>" },
+    { wait = [[_G.rows_with("6/6 (2)") == 1]] },
+    { input = "<CR>" },
+    { wait = [[_G.changed() == "1 2"]] },
+    { wait = [[not _G.floating()]] },
+
     -- text behind a tab
     {
       lua = [[require("fzf-lua").setup({})

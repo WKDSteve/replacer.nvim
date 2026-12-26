@@ -114,8 +114,9 @@ not reopen.
 
 With `confirm_all` (the default), `<CR>` asks first, with the dialog of
 `<C-a>`, when it would write more than one entry and either every entry of the
-list or what `<M-a>` marked. Marking entries one by one does not ask, unless
-that marks the whole list. The dialog starts on "No".
+list or what `<M-a>` marked (in Telescope also a toggle-all or select-all key
+of your own setup). Marking entries one by one does not ask, unless that marks
+the whole list. The dialog starts on "No".
 
 While the query matches nothing, `<CR>` writes no marked entry and says that
 the marks are hidden. Telescope keeps the picker open; fzf-lua has closed it by

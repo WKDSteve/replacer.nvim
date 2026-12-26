@@ -444,14 +444,16 @@ local function run(items, new_text, cfg, apply_func, rstate)
           end
         end
       end
-      -- a key of the user's own for "toggle all" counts the same
-      pcall(function()
-        actions.toggle_all:enhance({
-          post = function()
-            marked_all = true
-          end,
-        })
-      end)
+      -- a key of the user's own for "toggle all" or "select all" counts the same
+      for _, name in ipairs({ "toggle_all", "select_all" }) do
+        pcall(function()
+          actions[name]:enhance({
+            post = function()
+              marked_all = true
+            end,
+          })
+        end)
+      end
 
       -- The mouse selects and never writes. Telescope's own maps "select" the entry, here: replace it, on a
       -- double click and on a single click into the preview.
