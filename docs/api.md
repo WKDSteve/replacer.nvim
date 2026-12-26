@@ -16,10 +16,9 @@ that is happy with the defaults can skip it entirely.
 require("replacer").setup({ engine = "telescope" })
 ```
 
-`opts` is an [`RP_Config`](configuration.md). The validator rebuilds the
-effective config from the known key set, so a misspelled option is dropped
-rather than reported — `require("replacer.config").get()` is the way to see
-what actually took.
+`opts` is an [`RP_Config`](configuration.md). An unknown (misspelled) option or
+an invalid value is dropped with a warning and listed by `:checkhealth
+replacer`; `require("replacer.config").get()` shows what actually took.
 
 ## `require("replacer").run(request)`
 
@@ -61,8 +60,9 @@ require("replacer").run("old", "new", "cwd", false)
 
 ### Run end: `User ReplacerDone`
 
-Every `run()` (and so every `:Replace` / `:ReplaceFNames`-style command that goes
-through it) fires `User ReplacerDone` exactly once when it is over, however it
+Every `run()` (and so `:Replace`, `:Surround`, `:ReplaceRoot`, `:ReplaceHistory`,
+`:ReplacePreset` and each pair of `:ReplaceBatch`; not `:ReplaceFNames`, which
+renames files without it) fires `User ReplacerDone` exactly once when it is over, however it
 ended. For an interactive run that is the end of the picker session: every
 reopen, the apply and the apply-all confirmation included. `args.data`:
 

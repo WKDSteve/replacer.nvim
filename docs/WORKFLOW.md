@@ -33,9 +33,9 @@ The single habit that prevents the most damage: never let the first
 
 `--dry` computes the same stats/diff the real apply would produce and writes
 nothing (`export.lua`, `M.build_results`/`M.build_patch`). Once the numbers
-look right, drop `--dry` (or re-run with `--all`/`!`) to actually apply — the
-pattern and scope don't need retyping if you pull the dry run back out of
-`:ReplaceHistory` first (see below).
+look right, drop `--dry` (or re-run with `--all`/`!`) to actually apply — take
+the command back from the command line history (`:` then `<Up>`);
+`:ReplaceHistory` records real applies only, not dry runs.
 
 For a change you want to hand to someone else, or archive before applying,
 add `--export`:
@@ -71,7 +71,8 @@ index or stash, so it's safe to combine with actual git work in the same
 session.
 
 Use both together on anything that touches more than a couple of files:
-`--dry` first, then the real apply with `--checkpoint` attached.
+`--dry` first, then the real apply with `--checkpoint` attached. The snapshot
+is made for an ALL apply (`--all`/`!`) only, not for one from the picker.
 
 ## Git-changed scope + batch: a safe large-repo sweep
 
@@ -87,8 +88,9 @@ touching," then run several pairs against just that set.
 
 `--changed[=<kinds>]` (`gitfiles.lua`) restricts matching to files git
 reports as modified/staged/untracked — it *intersects* with the resolved
-scope, it never widens it, so `--changed` on `.` still respects any
-`--type`/`--glob`/`--exclude` filters you've also set. `:ReplaceBatch`
+scope, it never widens it. It hands ripgrep the files themselves, and ripgrep
+does not filter files named directly, so `--type`/`--glob`/`--exclude` do not
+narrow a `--changed` run; narrow the scope instead. `:ReplaceBatch`
 (`batch.lua`) then runs every `{old → new}` pair in `pairs.txt` (or the
 clipboard, or the quickfix list) through one full `:Replace` dispatch each,
 inheriting the same `--changed`/`--dry`/`--checkpoint` flags on every pair.
@@ -110,13 +112,10 @@ step for people who think in quickfix rather than in the picker:
 " walk :cnext/:cprev, delete lines you don't want with :cdo/manual edits
 ```
 
-Two ways to turn a reviewed quickfix list back into an apply:
-
-- Re-run the same `:Replace` without `--to-quickfix` (drop the flag, keep
-  everything else) once you've confirmed the list by eye.
-- Feed the quickfix list itself as a `:ReplaceBatch` source when you were
-  reviewing multiple distinct pairs collected via `--to-quickfix` runs, per
-  [`BATCH_AND_PRESETS.md`](FEATURES/BATCH_AND_PRESETS.md#batch-replace).
+To turn a reviewed list back into an apply, re-run the same `:Replace` without
+`--to-quickfix` (drop the flag, keep everything else) once you've confirmed the
+list by eye. The list itself is no input for that: `:ReplaceBatch quickfix`
+expects every entry's text to be an `old => new` pair, not a matched line.
 
 `--to-quickfix` and `--dry` overlap in intent (both are "don't write yet")
 but differ in surface: `--dry` gives you a diff/stats summary, `--to-quickfix`
@@ -245,14 +244,15 @@ form is guaranteed not to swallow a following scope positional. `:Surround` and
 
 A few flags look like they'd conflict but are designed to stack:
 
-- `--changed` intersects with `--type`/`--glob`/`--exclude`, it doesn't
-  bypass them — `--changed --type=lua` still only matches changed `.lua`
-  files.
+- `--changed` does **not** stack with `--type`/`--glob`/`--exclude` under
+  ripgrep: the changed files are passed by name, and ripgrep searches a named
+  file whatever the filters say. `--changed --type=lua` also matches changed
+  files of other types.
 - `--safe` (skip read-only/oversized/binary files) and `--confirm-per-file`
-  (prompt All/Skip/Only-some/Quit per file) can run together: `--safe`
-  removes files from consideration before `--confirm-per-file` ever prompts
-  on them, so you're not asked to confirm a file that was going to be
-  skipped anyway. Note `--confirm-per-file` **supersedes** the global
+  (prompt All/Skip/Only-some/Quit per file) can run together: `--safe` is
+  checked when a file is applied, so you can be asked about a read-only or
+  binary file that is then skipped with a message (only files over the size
+  limit are already left out of the ripgrep search). Note `--confirm-per-file` **supersedes** the global
   `confirm_all`/`confirm_wide_scope` config once enabled — don't expect both
   prompt styles in the same run.
 - `[range]` (`:'<,'>Replace`) restricts to a visual selection independent of

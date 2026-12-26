@@ -41,7 +41,8 @@ line are all offered, not collapsed.
 Forty-one of them, and they may appear anywhere in the line. A lone `--`
 stops flag parsing, so a `{new}` that starts with dashes is still reachable.
 Every `--x` boolean has a `--no-x` counterpart that switches the configured
-default off for this run; only `--x` is listed below.
+default off for this run, except `--dry`, `--all`, `--to-quickfix` and
+`--to-loclist`; only `--x` is listed below.
 
 | Flag | Effect |
 | --- | --- |
@@ -145,10 +146,14 @@ more than one candidate.
 | `:ReplaceEscape {text}` | Escape `{text}` for use as a Vim regex pattern; echoes it and copies it to the unnamed register |
 | `:ReplaceTest [pattern] [sample]` | A floating live test panel — line 1 the pattern, line 2 the sample, matches highlight as you type. `<Esc>` or `q` closes |
 
-In regex mode, `{new}` may use `\0`–`\9` to reference `\(...\)` groups from
-`{old}`:
+In regex mode, `{new}` may use `\0` (the whole match) and `\1`–`\9` (the
+`\(...\)` groups of `{old}`). The search itself speaks the syntax of the backend:
+ripgrep's by default, where `\(` is a literal parenthesis. The groups are read
+as a Vim regex, so `\1`–`\9` need a search that is one too: with
+`search_engine = "vimgrep"`, or on a buffer with unsaved changes and scope `%`.
 
 ```vim
+" with search_engine = "vimgrep"
 :Replace "\(\w\+\)=\(\w\+\)" "\2_\1" % --regex   " foo=bar → bar_foo
 ```
 

@@ -71,7 +71,7 @@ is the reference, one file per question.
 - [What you get with the defaults](docs/what-you-get.md) — the picker keymaps at a glance.
 - [All options](docs/configuration.md) — every `setup()` option with its default, plus hooks and message templates.
 - [Command reference](docs/commands.md) — all fourteen commands, their grammar, and all 41 flags.
-- [Bindings cheatsheet](docs/BINDINGS.md) — commands, picker keymaps and the single autocommand, on one page.
+- [Bindings cheatsheet](docs/BINDINGS.md) — commands, picker keymaps and autocommands, on one page.
 
 ### The Rest
 

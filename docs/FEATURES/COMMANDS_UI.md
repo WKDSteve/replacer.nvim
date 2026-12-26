@@ -69,7 +69,7 @@ the option float cut the line the way the handler does.
 `engine = "auto"` picks fzf-lua when installed, else Telescope — set
 explicitly to `"fzf"`/`"telescope"` to skip the detection.
 
-- **Module:** `init.lua` (`pick_picker`)
+- **Module:** `dispatch.lua` (`pick_picker`)
 - **Config:** `opts.engine` (default `"auto"`)
 
 ## Preview-window match highlighting
@@ -84,8 +84,8 @@ The matched span is highlighted in the preview window via the
 
 Large-scope searches show a progress indicator via
 [lib.nvim.progress](https://github.com/WKDSteve/lib.nvim/blob/main/lua/lib/nvim/progress/README.md),
-styled `notify`/`statusline`/`fidget`/`float`; silently skipped when
-lib.nvim isn't installed.
+styled `notify`/`statusline`/`fidget`/`float`/`kit`; silently skipped when the
+installed lib.nvim has no `lib.nvim.progress`.
 
 - **Module:** `rg.lua` (`new_progress`)
 - **Config:** `opts.progress_style` (`"auto"` | `"notify"` |

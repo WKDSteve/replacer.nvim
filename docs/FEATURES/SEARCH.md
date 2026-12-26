@@ -11,7 +11,7 @@ occurrence becomes its own entry in the picker instead of being collapsed
 into one line-level hit — so you can select/skip individual occurrences on
 the same line.
 
-- **Module:** `rg.lua` (`find_all_occurrences`)
+- **Module:** `rg/scan.lua` (`find_all_occurrences`)
 
 ## Per-command search options
 
@@ -30,8 +30,8 @@ When ripgrep isn't installed (or `search_engine = "vimgrep"` is set
 explicitly), matching falls back to a native Neovim implementation instead
 of failing outright.
 
-- **Module:** `rg.lua` (`pick_backend`, `collect_vimgrep`,
-  `collect_vimgrep_async`)
+- **Module:** `rg.lua` (`pick_backend`), `rg/vimgrep.lua` (`M.collect`,
+  `M.collect_async`)
 - **Config:** `opts.search_engine` (`"auto"` | `"ripgrep"` | `"vimgrep"`,
   default `"auto"`)
 
@@ -39,6 +39,10 @@ of failing outright.
 
 `--type`, include globs, and exclude patterns narrow which files are
 searched, on top of the resolved scope.
+
+With ripgrep these filters narrow the search of a directory only: a file named
+directly (a file scope, `%`, or the file list of `--changed`) is searched even
+if a filter would exclude it.
 
 - **Module:** `rg.lua` (`build_rg_args`)
 - **Config:** `opts.file_types`, `opts.globs`, `opts.exclude`
@@ -76,7 +80,8 @@ everything when no parser is available for the file's language.
 ## Regex helpers: escape, live test panel, backreferences
 
 `:ReplaceEscape {text}` escapes text for use as a Vim regex pattern and
-copies it to the unnamed register. `:ReplaceTest [pattern] [sample]` opens a
+copies it to the unnamed register (`\1`-`\9` need the search to be a Vim regex
+too, see [commands.md](../commands.md#regex-helpers)). `:ReplaceTest [pattern] [sample]` opens a
 small floating panel with live match highlighting as you type. Regex-mode
 replacement text supports `\0`-`\9` backreferences. The groups `\1`-`\9` are
 read as a Vim regex; a match that this does not find (a pattern in ripgrep's own
