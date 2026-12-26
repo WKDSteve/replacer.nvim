@@ -49,10 +49,9 @@ Replacer provides project-wide search-and-replace with:
     says so: use a newer fzf, or fzf-lua without fzf-tmux.
 • lib.nvim (https://github.com/WKDSteve/lib.nvim) — REQUIRED: the
   :Replace/:Surround command layer (lib.nvim.bindings.usercmd.composer), notifications,
-  the confirm dialog, and file export all depend on it directly. The
-  progress indicator specifically (see |replacer-progress|) stays optional
-  on top of that — without lib.nvim, searches simply run without any
-  indicator.
+  the confirm dialog, and file export all depend on it directly. Only the
+  progress indicator (see |replacer-progress|) is skipped silently when the
+  installed lib.nvim has no `lib.nvim.progress`.
 • ui.nvim (https://github.com/WKDSteve/ui.nvim) — REQUIRED: the confirm
   dialogs, the pickers for history and roots, and the prompts.
 
@@ -159,7 +158,8 @@ Keys other than <CR> are configurable via `keymaps` in setup(), see
         --changed | --changed=<kinds>        restrict to git changed files;
                                              bare = modified+staged+untracked,
                                              or a comma-list subset (e.g.
-                                             --changed=modified,staged)
+                                             --changed=modified,staged); see
+                                             |replacer-changed-files-only|
         --confirm-per-file | --no-confirm-per-file
                                              ALL-mode: ask All/Skip/Only-some/
                                              Quit per file (supersedes
@@ -407,7 +407,7 @@ Default configuration: >lua
       -- Search backend: "auto" picks ripgrep if present, else vimgrep (native).
       search_engine = "auto",            -- "auto" | "ripgrep" | "vimgrep"
 
-      -- Progress indicator (requires lib.nvim; silently skipped otherwise).
+      -- Progress indicator (needs lib.nvim.progress; skipped without it).
       progress_style = "auto",           -- "auto"|"notify"|"statusline"|"fidget"|"float"|"kit"
 
       -- Behavior
@@ -496,8 +496,8 @@ progress_style~
     Default: "auto"
     Values: "auto" | "notify" | "statusline" | "fidget" | "float" | "kit"
 
-    Progress indicator style. Requires the optional lib.nvim dependency;
-    silently has no effect if it isn't installed. See |replacer-progress|.
+    Progress indicator style. Silently has no effect when the installed
+    lib.nvim has no `lib.nvim.progress`. See |replacer-progress|.
 
                                              *replacer-config-write_changes*
 write_changes~
@@ -549,7 +549,8 @@ smart_case~
     Type: boolean
     Default: true
 
-    Enable smart-case search (ripgrep -S).
+    Enable smart-case search (ripgrep -S). The vimgrep backend, and the scan
+    of a buffer with unsaved changes, always match case-sensitively.
 
                                         *replacer-config-preserve_whitespace*
 preserve_whitespace~
@@ -671,6 +672,10 @@ file_types~ globs~ exclude~
         globs       include glob patterns, e.g. { "*.lua" }
         exclude     exclude path/glob patterns, e.g. { "node_modules" }
 
+    With ripgrep the filters narrow the search of a directory only: a file
+    named directly (a file scope, %, or the files of --changed) is searched
+    even if a filter would exclude it.
+
 The following options are documented in full under |replacer-advanced| (each
 tag below jumps straight to its subsection) rather than repeated here:
 
@@ -725,9 +730,8 @@ deps_popup~
 On a large scope (cwd, a big directory) both phases can take a few seconds:
 the search, and — for `--all` / `:Replace!` — the apply, which loads and
 rewrites every matched file. Both report through lib.nvim's
-`lib.nvim.progress` module — an OPTIONAL dependency (see
-|replacer-installation|). Without it, everything works exactly as before,
-just silently without any indicator.
+`lib.nvim.progress` module. With a lib.nvim that does not have it,
+everything works as before, just without any indicator.
 
 The apply runs asynchronously once the match set spans more than ten files:
 it is applied in chunks across event-loop ticks instead of one blocking
@@ -883,6 +887,10 @@ never widens it): >vim
 <
 Requires the scope to be inside a git repository; otherwise a warning is
 shown and nothing runs. See lua/replacer/gitfiles.lua.
+
+With ripgrep, --type, --glob and --exclude do not narrow a --changed run:
+the changed files are passed by name, and ripgrep searches a named file
+whatever the filters say. Narrow the scope instead.
 
                                         *replacer-confirm-per-file*
 Per-File Confirmation~
@@ -1082,7 +1090,10 @@ your colorscheme if desired: >lua
 Regex Backreferences~
 
 In regex mode (--regex), {new} may reference \(...\) capture groups from
-{old} using \0 (whole match) through \9: >vim
+{old} using \0 (whole match) through \9. \1-\9 need a search that reads
+Vim regex too: `search_engine = "vimgrep"`, or a buffer with unsaved changes
+and scope % (in ripgrep's syntax `\(` is a literal parenthesis): >vim
+    " with search_engine = "vimgrep"
     :Replace "\(\w\+\)=\(\w\+\)" "\2_\1" % --regex
 <
 turns "foo=bar" into "bar_foo". A reference beyond what the pattern actually
@@ -1164,8 +1175,8 @@ Check if ripgrep finds matches directly: >bash
 <
 
 If ripgrep is not installed, replacer uses the native vimgrep backend
-automatically; force a backend with :Replace ... --engine is for the picker,
-while `search_engine` in setup() selects ripgrep/vimgrep.
+automatically. `search_engine` in setup() selects ripgrep or vimgrep;
+`--engine` picks the picker only.
 
                                     *replacer-troubleshooting-partial-matches*
 Problem: Only first match per line found~
@@ -1193,12 +1204,11 @@ Or manually save: >vim
                                      *replacer-troubleshooting-no-progress*
 Problem: No progress indicator ever appears~
 
-`lib.nvim` is not installed, or the search finished in under ~150ms (the
-delay-guard). Confirm the dependency loads: >lua
+The installed lib.nvim has no `lib.nvim.progress`, or the search finished in
+under ~150ms (the delay-guard). Confirm the module loads: >lua
     :lua print(pcall(require, "lib.nvim.progress"))
 <
-Should print `true`. If it prints `false`, add
-`dependencies = { "WKDSteve/lib.nvim" }` to replacer's lazy.nvim spec.
+Should print `true`. If it prints `false`, update lib.nvim.
 
 ==============================================================================
 11. API                                                      *replacer-api*
