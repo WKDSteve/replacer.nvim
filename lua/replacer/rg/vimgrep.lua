@@ -106,40 +106,75 @@ local function excluded_by_glob(path, rel, glob)
   return false
 end
 
+local fold = vim.fn.has("win32") == 1 and string.lower or function(s)
+  return s
+end
+
 ---@internal
---- Decide whether a file path passes the configured filters.
+--- The part of a file that is named as the scope which the excludes hold its directories against: below the working
+--- directory, else below the root of its git repository, else its name alone.
+---@param path string
+---@return string
+local function below_scope(path)
+  local full = vim.fn.fnamemodify(path, ":p"):gsub("\\", "/")
+  local function under(base)
+    if not base then
+      return nil
+    end
+    base = base:gsub("\\", "/"):gsub("/+$", "") .. "/"
+    if fold(full:sub(1, #base)) == fold(base) then
+      return full:sub(#base + 1)
+    end
+    return nil
+  end
+  return under(vim.fn.getcwd())
+    or under(vim.fs.root and vim.fs.root(full, ".git") or nil)
+    or vim.fn.fnamemodify(full, ":t")
+end
+
+---@internal
+--- Whether an exclude names a file that is given by name, or a directory it lies in, as ripgrep would for a file it
+--- finds itself.
+---@param path string
+---@param exclude string[]
+---@return boolean
+local function excludes_named(path, exclude)
+  local rel = below_scope(path)
+  for _, ex in ipairs(exclude or {}) do
+    if excluded_by_glob(path, rel, ex) then
+      return true
+    end
+  end
+  return false
+end
+
+---@internal
+--- The filters that need only the name of a file, so they hold for one that is not on the disk yet as well.
 ---@param path string
 ---@param cfg RP_RG_Config
 ---@param rel string|nil  # the part of `path` below the scope; nil: the file is the scope
+---@param type_matches (fun(name: string): boolean)|nil  # nil: `file_types` are extensions
 ---@return boolean
-local function passes_filters(path, cfg, rel)
+local function passes_name_filters(path, cfg, rel, type_matches)
   local name = vim.fn.fnamemodify(path, ":t")
 
   if cfg.hidden == false and name:sub(1, 1) == "." then
     return false
   end
 
-  if cfg.safe_mode then
-    if cfg.max_file_size and cfg.max_file_size > 0 then
-      local size = vim.fn.getfsize(path)
-      if size < 0 or size > cfg.max_file_size then
-        return false
-      end
-    end
-    if cfg.skip_binary ~= false and is_binary_file(path) then
-      return false
-    end
-  end
-
   -- file_types are interpreted as extensions in native mode
   local types = cfg.file_types or {}
   if #types > 0 then
-    local ext = name:match("%.([%w_]+)$")
     local ok = false
-    for _, ft in ipairs(types) do
-      if ext == ft then
-        ok = true
-        break
+    if type_matches then
+      ok = type_matches(name)
+    else
+      local ext = name:match("%.([%w_]+)$")
+      for _, ft in ipairs(types) do
+        if ext == ft then
+          ok = true
+          break
+        end
       end
     end
     if not ok then
@@ -163,15 +198,36 @@ local function passes_filters(path, cfg, rel)
   end
 
   -- excludes: a glob on the name or the path, a plain word anywhere in the path
+  local below = rel or below_scope(path)
   for _, ex in ipairs(cfg.exclude or {}) do
-    if
-      ex:find("[*/?%[{]") and excluded_by_glob(path, rel or name, ex) or path:find(ex, 1, true)
-    then
+    if ex:find("[*/?%[{]") and excluded_by_glob(path, below, ex) or path:find(ex, 1, true) then
       return false
     end
   end
 
   return true
+end
+
+---@internal
+--- Decide whether a file path passes the configured filters.
+---@param path string
+---@param cfg RP_RG_Config
+---@param rel string|nil  # the part of `path` below the scope; nil: the file is the scope
+---@return boolean
+local function passes_filters(path, cfg, rel)
+  if cfg.safe_mode then
+    if cfg.max_file_size and cfg.max_file_size > 0 then
+      local size = vim.fn.getfsize(path)
+      if size < 0 or size > cfg.max_file_size then
+        return false
+      end
+    end
+    if cfg.skip_binary ~= false and is_binary_file(path) then
+      return false
+    end
+  end
+
+  return passes_name_filters(path, cfg, rel, nil)
 end
 
 ---@internal
@@ -363,5 +419,7 @@ end
 
 --- Whether a file passes the search filters (for a file that is named, not listed).
 M.passes_filters = passes_filters
+M.passes_name_filters = passes_name_filters
+M.excludes_named = excludes_named
 
 return M

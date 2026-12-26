@@ -673,9 +673,11 @@ file_types~ globs~ exclude~
         globs       include glob patterns, e.g. { "*.lua" }
         exclude     exclude path/glob patterns, e.g. { "node_modules" }
 
-    With ripgrep the filters narrow the search of a directory only: a file
-    named directly (a file scope, %, or the files of --changed) is searched
-    even if a filter would exclude it.
+    The filters also hold for a file that is named directly (a file scope, %,
+    or the files of --changed). An exclude of a directory is held against the
+    path below the working directory, else below the git root of the file.
+    When ripgrep cannot say whether a named file passes, nothing is searched
+    and an error says why.
 
 The following options are documented in full under |replacer-advanced| (each
 tag below jumps straight to its subsection) rather than repeated here:
@@ -889,9 +891,8 @@ never widens it): >vim
 Requires the scope to be inside a git repository; otherwise a warning is
 shown and nothing runs. See lua/replacer/gitfiles.lua.
 
-With ripgrep, --type, --glob and --exclude do not narrow a --changed run:
-the changed files are passed by name, and ripgrep searches a named file
-whatever the filters say. Narrow the scope instead.
+--type, --glob and --exclude narrow a --changed run as they narrow a search
+of a directory (see |replacer-config-filters|).
 
                                         *replacer-confirm-per-file*
 Per-File Confirmation~

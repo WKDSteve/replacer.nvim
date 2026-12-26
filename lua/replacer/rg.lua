@@ -593,12 +593,51 @@ end
 ---@field collect_async fun(old: string, roots: string[], cfg: RP_RG_Config, on_done: fun(items: RP_Match[]|nil, err: RP_Error|nil))
 
 ---@internal
+--- A match of a file name against the ripgrep types in `cfg.file_types`, from `rg --type-list`.
+---@param cfg RP_RG_Config
+---@return (fun(name: string): boolean)|nil matches
+---@return string|nil why  # why rg could not say
+local function rg_type_matcher(cfg)
+  local obj = vim.system({ "rg", "--type-list" }, spawn_env.apply({ text = true })):wait()
+  if obj.code ~= 0 then
+    return nil, obj.stderr
+  end
+  local of_type = {} ---@type table<string, string>
+  for line in (obj.stdout or ""):gmatch("[^\r\n]+") do
+    local ft, globs = line:match("^([^:]+):%s*(.*)$")
+    if ft then
+      of_type[ft] = globs
+    end
+  end
+  local patterns = {} ---@type string[]
+  for _, ft in ipairs(cfg.file_types) do
+    if not of_type[ft] then
+      return nil, "unrecognized file type: " .. ft
+    end
+    for glob in of_type[ft]:gmatch("[^%s]+") do
+      patterns[#patterns + 1] = vim.fn.glob2regpat((glob:gsub(",$", "")))
+    end
+  end
+  return function(name)
+    for _, pattern in ipairs(patterns) do
+      if vim.fn.match(name, pattern) >= 0 then
+        return true
+      end
+    end
+    return false
+  end
+end
+
+---@internal
 --- The roots without the named files that `--type`, `--glob` and `--exclude` leave out. ripgrep searches a file it is
---- given whatever these say, so `rg --files` is asked, per folder, which of them pass; the native backend has its own
---- filter. When rg cannot answer (an unknown type), the roots stay, and the search itself reports why.
+--- given whatever these say, so the excludes are matched against the file and its directories here, and `rg --files`
+--- is asked, per folder, which of them pass `--type` and `--glob`; the native backend has its own filter. A buffer
+--- that was never saved is not listed by rg and is judged by its name. When rg cannot answer, nothing is searched:
+--- a file that should be left out must not be replaced.
 ---@param roots string[]
 ---@param cfg RP_RG_Config
----@return string[]
+---@return string[] kept
+---@return RP_Error|nil err
 local function filtered_roots(roots, cfg)
   if #(cfg.file_types or {}) == 0 and #(cfg.globs or {}) == 0 and #(cfg.exclude or {}) == 0 then
     return roots
@@ -608,6 +647,8 @@ local function filtered_roots(roots, cfg)
   local fold = vim.fn.has("win32") == 1 and string.lower or function(s)
     return s
   end
+
+  local why = nil ---@type string|nil
 
   ---@param dir string
   ---@return table<string, boolean>|false
@@ -631,6 +672,7 @@ local function filtered_roots(roots, cfg)
       unreadable_only = unreadable_only and line:find("(os error ", 1, true) ~= nil
     end
     if obj.code ~= 0 and obj.code ~= 1 and not unreadable_only then
+      why = obj.stderr or ("rg exited with " .. tostring(obj.code))
       return false
     end
     local names = {}
@@ -640,25 +682,50 @@ local function filtered_roots(roots, cfg)
     return names
   end
 
+  local types = nil ---@type (fun(name: string): boolean)|nil
+
   local kept = {} ---@type string[]
   for _, root in ipairs(roots) do
     local keep = true
-    if vim.fn.isdirectory(root) == 0 and vim.fn.filereadable(root) == 1 then
+    local on_disk = vim.fn.filereadable(root) == 1
+    if vim.fn.isdirectory(root) == 0 and (on_disk or is_buffer_modified(root)) then
       if native then
-        keep = vimgrep.passes_filters(root, cfg)
-      elseif vim.system then
+        if on_disk then
+          keep = vimgrep.passes_filters(root, cfg)
+        else
+          keep = vimgrep.passes_name_filters(root, cfg)
+        end
+      elseif vimgrep.excludes_named(root, cfg.exclude) then
+        keep = false
+      elseif vim.system and on_disk then
         local dir = vim.fn.fnamemodify(root, ":p:h")
         if listed[dir] == nil then
           listed[dir] = passing(dir)
         end
-        keep = listed[dir] == false or listed[dir][fold(vim.fn.fnamemodify(root, ":t"))] == true
+        keep = listed[dir] ~= false and listed[dir][fold(vim.fn.fnamemodify(root, ":t"))] == true
+      elseif vim.system then
+        if #(cfg.file_types or {}) > 0 and not types then
+          types, why = rg_type_matcher(cfg)
+        end
+        local rest = vim.tbl_extend("force", cfg, { exclude = {} })
+        if not types then
+          rest.file_types = {}
+        end
+        keep = why == nil and vimgrep.passes_name_filters(root, rest, nil, types)
       end
+    end
+    if why then
+      return {},
+        require("replacer.error").search_error(
+          "ripgrep could not apply --type/--glob/--exclude to the named files; nothing is searched",
+          why
+        )
     end
     if keep then
       kept[#kept + 1] = root
     end
   end
-  return kept
+  return kept, nil
 end
 
 ---@internal
@@ -703,7 +770,11 @@ end
 ---@param cfg RP_RG_Config
 ---@return RP_Match[], RP_Error|nil
 function M.collect(old, roots, cfg)
-  roots = filtered_roots(roots, cfg)
+  local filter_err
+  roots, filter_err = filtered_roots(roots, cfg)
+  if filter_err then
+    return {}, filter_err
+  end
   if #roots == 0 then
     -- never hand rg no path at all: it would search the working directory
     return {}, nil
@@ -727,7 +798,12 @@ end
 ---@param on_done fun(items: RP_Match[]|nil, err: RP_Error|nil)
 ---@return nil
 function M.collect_async(old, roots, cfg, on_done)
-  roots = filtered_roots(roots, cfg)
+  local filter_err
+  roots, filter_err = filtered_roots(roots, cfg)
+  if filter_err then
+    on_done(nil, filter_err)
+    return
+  end
   if #roots == 0 then
     on_done({}, nil)
     return
@@ -762,7 +838,12 @@ end
 ---@param on_done fun(items: RP_Match[]|nil, err: RP_Error|nil)
 ---@return nil
 function M.collect_streaming(old, roots, cfg, on_batch, on_done)
-  roots = filtered_roots(roots, cfg)
+  local filter_err
+  roots, filter_err = filtered_roots(roots, cfg)
+  if filter_err then
+    on_done(nil, filter_err)
+    return
+  end
   if #roots == 0 then
     on_done({}, nil)
     return

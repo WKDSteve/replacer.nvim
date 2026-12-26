@@ -97,6 +97,108 @@ for _, engine in ipairs(engines) do
 end
 
 vim.fn.delete(root, "rf")
+
+-- a directory exclude holds for a file named below that directory, a filter holds for a buffer that was never saved,
+-- and a filter rg cannot answer leaves out rather than in
+do
+  local proj = vim.fn.tempname()
+  vim.fn.mkdir(proj .. "/build", "p")
+  vim.fn.mkdir(proj .. "/node_modules/x", "p")
+  for _, f in ipairs({ "/build/x.lua", "/node_modules/x/y.lua", "/keep.lua" }) do
+    vim.fn.writefile({ "needle" }, proj .. f)
+  end
+  local back = vim.fn.getcwd()
+  vim.fn.chdir(proj)
+  local files = { proj .. "/build/x.lua", proj .. "/node_modules/x/y.lua", proj .. "/keep.lua" }
+  for _, engine in ipairs(engines) do
+    for _, ex in ipairs({
+      { "build/", "node_*" },
+      { "build*", "node_modules" },
+      { "build", "node_*/" },
+    }) do
+      local got = hits(engine, files, { exclude = ex })
+      check(
+        engine .. ": --exclude " .. table.concat(ex, " ") .. " holds for named files",
+        got == "keep.lua|keep.lua|keep.lua",
+        got
+      )
+    end
+    for _, case in ipairs({
+      { "--exclude of its directory", { exclude = { "build/" } }, "build/new.lua" },
+      { "--glob", { globs = { "*.txt" } }, "new.lua" },
+      { "--type", { file_types = { "markdown" } }, "new.lua" },
+    }) do
+      vim.cmd.edit(vim.fn.fnameescape(proj .. "/" .. case[3]))
+      vim.api.nvim_buf_set_lines(0, 0, -1, false, { "needle" })
+      local got = hits(engine, { proj .. "/" .. case[3] }, case[2])
+      check(engine .. ": a never saved buffer is left out by " .. case[1], got == "||", got)
+      vim.cmd("bwipeout!")
+    end
+    vim.cmd.edit(vim.fn.fnameescape(proj .. "/new.lua"))
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { "needle" })
+    local got = hits(engine, { proj .. "/new.lua" }, { globs = { "*.lua" } })
+    check(
+      engine .. ": a never saved buffer that passes is searched",
+      got == "new.lua|new.lua|new.lua",
+      got
+    )
+    vim.cmd("bwipeout!")
+  end
+  if vim.fn.executable("rg") == 1 then
+    local cfg = {
+      literal = true,
+      search_engine = "ripgrep",
+      hidden = true,
+      file_types = {},
+      globs = { "*.txt" },
+      exclude = {},
+    }
+    -- the listing fails for another reason than an unreadable path, the search itself would still work
+    local real = vim.system
+    vim.system = function(args, ...)
+      if args[2] == "--files" then
+        return {
+          wait = function()
+            return { code = 2, stdout = "", stderr = "rg: something else went wrong" }
+          end,
+        }
+      end
+      return real(args, ...)
+    end
+    local items, err = rg.collect("needle", { proj .. "/keep.lua" }, cfg)
+    check(
+      "ripgrep: an unanswered filter replaces nothing and says so",
+      #items == 0 and err ~= nil,
+      vim.inspect(err)
+    )
+    local done, aerr
+    rg.collect_async("needle", { proj .. "/keep.lua" }, cfg, function(i, e)
+      done, aerr = i or {}, e
+    end)
+    vim.wait(10000, function()
+      return done ~= nil
+    end)
+    check(
+      "ripgrep: the same when asynchronous",
+      done and #done == 0 and aerr ~= nil,
+      vim.inspect(aerr)
+    )
+    local ended, serr, batches = false, nil, 0
+    rg.collect_streaming("needle", { proj .. "/keep.lua" }, cfg, function()
+      batches = batches + 1
+    end, function(_, e)
+      ended, serr = true, e
+    end)
+    vim.wait(10000, function()
+      return ended
+    end)
+    check("ripgrep: the same when streaming", batches == 0 and serr ~= nil, vim.inspect(serr))
+    vim.system = real
+  end
+  vim.fn.chdir(back)
+  vim.fn.delete(proj, "rf")
+end
+
 -- symlinks: a named link is kept by the filter like a file, also with a broken link beside it
 do
   local uv = vim.uv or vim.loop
