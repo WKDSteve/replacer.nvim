@@ -5,6 +5,7 @@
 -- of --lsp speaks up (lua/replacer/lsp_rename.lua). The real lua_ls is in replace-lsp-user-config.sheet.lua.
 return {
   id = "replacer.replace-lsp",
+  feature = "replacer.lsp-rename",
   title = "replacer.nvim: :Replace --lsp renames through the attached server, and replaces as text without one",
   task = "replacer.nvim/abnahme-prozesse-von-baum-aktion-und-lsp-in-der-echten-confi",
   sizes = { { rows = 30, cols = 100 } },

@@ -56,6 +56,8 @@ return {
     title = ":checkhealth replacer probes ripgrep (version, a --json test run) and the declared tools",
     docs = "docs/health.md",
   },
+  -- No feature sheet: replace-tree-real.sheet.lua needs filetree.nvim, so it does not count as the feature sheet;
+  -- TESTS/tree_action_spec.lua runs without it.
   {
     id = "replacer.tree-action",
     title = '"Replace in this file or folder" on a node of a tree view runs :Replace with the node as the scope',
