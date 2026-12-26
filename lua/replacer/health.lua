@@ -319,12 +319,17 @@ local function check_config(health)
     end
   end
 
-  -- Picker engine ("auto" resolves to fzf-lua, else telescope)
+  -- Picker engine ("auto": pickers.nvim's setting, else fzf-lua, else telescope)
   if cfg.engine == "auto" then
-    local resolved = pcall(require, "fzf-lua") and "fzf-lua"
-      or (pcall(require, "telescope") and "telescope")
-      or "none"
-    health.ok(string.format("Picker engine: auto (resolves to %s)", resolved))
+    local engine, source = require("replacer.pickers.engine").resolve(cfg)
+    local resolved = engine == "fzf" and "fzf-lua" or engine or "none"
+    health.ok(
+      string.format(
+        "Picker engine: auto (resolves to %s%s)",
+        resolved,
+        source == "pickers" and ", as pickers.nvim is set" or ""
+      )
+    )
     if resolved == "none" then
       health.error("No picker available for engine='auto'", { "Install fzf-lua or telescope.nvim" })
     end

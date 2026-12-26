@@ -244,7 +244,7 @@ end
 
 --------------------------------------------------------------------------------
 -- 5) Interactive path (request.all=false) with no picker installed:
---    dispatch's pick_picker() finds neither fzf-lua nor telescope.nvim on
+--    pickers/engine.lua finds neither fzf-lua nor telescope.nvim on
 --    this runtimepath (only lib.nvim/ui.nvim/pickers.nvim are CI siblings),
 --    so engine="auto" must report the documented error instead of hanging
 --    or silently doing nothing.

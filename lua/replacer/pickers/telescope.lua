@@ -1,7 +1,10 @@
 ---@module 'replacer.pickers.telescope'
 --- Telescope-based interactive selection with consistent UX:
 ---   - <CR>: apply multi if present, else single (fixed, Telescope's own default key)
----   - cfg.keymaps.toggle_select / toggle_select_prev: toggle + move (default <Tab>/<S-Tab>)
+---   - <M-a>: mark / unmark everything the query shows, as in fzf-lua (<CR> then asks)
+---   - in Telescope's normal mode every key that writes asks first
+---   - a mouse click selects a row, it never applies one
+---   - cfg.keymaps.toggle_select / toggle_select_prev: toggle + next / previous entry (default <Tab>/<S-Tab>)
 ---   - cfg.keymaps.apply_all: apply ALL (respects cfg.confirm_all; default <C-a>)
 ---   - cfg.keymaps.replace_and_reopen: apply entry under cursor, reopen with
 ---     the rest (default <C-r>)
@@ -15,6 +18,7 @@
 ---   - For regex, extend the collector to provide match length/col1 if needed.
 
 local common = require("replacer.pickers.common")
+local messages = require("replacer.messages")
 local notify = require("replacer.util.notify")
 local confirm = require("ui.kit.confirm")
 
@@ -24,6 +28,37 @@ local confirm = require("ui.kit.confirm")
 
 -- Use an extmark namespace for clean highlight management
 local NS = vim.api.nvim_create_namespace("replacer_preview")
+
+-- What the mouse sends to the prompt for a click, a double click and so on.
+local CLICKS = { "<LeftMouse>", "<2-LeftMouse>", "<3-LeftMouse>", "<4-LeftMouse>" }
+
+---@internal
+--- A key notation as the codes Neovim compares it by, so "<A-a>" and "<M-a>" are the same key.
+---@param lhs string
+---@return string
+local function key_codes(lhs)
+  return vim.api.nvim_replace_termcodes(lhs, true, true, true)
+end
+
+---@internal
+--- Whether the user's Telescope setup binds `lhs` itself in `mode`: then the key is theirs.
+---@param mode string
+---@param lhs string
+---@return boolean
+local function user_binds(mode, lhs)
+  local ok, mappings = pcall(function()
+    return require("telescope.config").values.mappings[mode]
+  end)
+  if not ok or type(mappings) ~= "table" then
+    return false
+  end
+  for theirs in pairs(mappings) do
+    if type(theirs) == "string" and key_codes(theirs) == key_codes(lhs) then
+      return true
+    end
+  end
+  return false
+end
 
 ---@internal
 ---@param items RP_Match[]
@@ -91,7 +126,14 @@ local function run(items, new_text, cfg, apply_func, rstate)
     return {
       value = it,
       display = common.format_display(it),
-      ordinal = it.path .. " " .. it.line,
+      -- the same text fzf-lua searches, the path as the list shows it
+      ordinal = common.search_text(it),
+      -- what Telescope's own actions (<C-q> to the quickfix list) read from an entry
+      filename = it.path,
+      path = it.path,
+      lnum = it.lnum,
+      col = it.col0 + 1,
+      text = it.line,
     }
   end
 
@@ -158,6 +200,37 @@ local function run(items, new_text, cfg, apply_func, rstate)
         return picker and picker:get_selection()
       end
 
+      -- <M-a> (toggle all) was pressed: <CR> asks before it writes more than one of the matches.
+      local marked_all = false
+
+      -- In Telescope's normal mode a key can be meant as a Vim command (<C-r> redo, <C-a> increment), and
+      -- fzf-lua writes nothing there: every write asks.
+      local function in_normal_mode()
+        return vim.api.nvim_get_mode().mode:sub(1, 1) == "n"
+      end
+
+      --- Ask with the dialog that starts on "No", then run `on_yes`, or end the session.
+      --- The picker is closed first: leaving it open underneath a second focus-stealing float corrupts
+      --- Telescope's internal picker registry, so closing it afterward (from on_answer) crashes on a nil picker
+      --- lookup inside actions.close.
+      ---@param question string
+      ---@param on_yes fun()
+      local function ask(question, on_yes)
+        common.session_hold(rstate)
+        actions.close(prompt_bufnr)
+        confirm.open({
+          question = question,
+          on_answer = function(yes)
+            if not yes then
+              messages.info(cfg, messages.fmt(cfg, "cancelled"))
+              common.session_end(rstate)
+              return
+            end
+            on_yes()
+          end,
+        })
+      end
+
       local function apply_selected_or_one()
         local sel = selected_entry()
         if not sel then
@@ -165,7 +238,7 @@ local function run(items, new_text, cfg, apply_func, rstate)
           local shown = action_state.get_current_picker(prompt_bufnr)
           local marks = shown and shown:get_multi_selection() or {}
           if #marks > 0 then
-            notify.warn(require("replacer.messages").fmt(cfg, "marked_hidden", #marks))
+            notify.warn(messages.fmt(cfg, "marked_hidden", #marks))
           end
           return
         end
@@ -173,29 +246,43 @@ local function run(items, new_text, cfg, apply_func, rstate)
         local cur_picker = action_state.get_current_picker(prompt_bufnr)
         local multi = (cur_picker and cur_picker:get_multi_selection()) or {}
 
-        if type(multi) == "table" and #multi > 0 then
-          ---@type RP_Match[]
-          local chosen = {}
+        local marked = type(multi) == "table" and #multi > 0
+        ---@type RP_Match[]
+        local chosen = {}
+        if marked then
           for _, e in ipairs(multi) do
             if e and e.value then
               chosen[#chosen + 1] = e.value
             end
           end
-          common.session_hold(rstate)
-          actions.close(prompt_bufnr)
+        elseif sel.value then
+          ---@cast sel { value: RP_Match }
+          chosen[1] = sel.value
+        else
+          return
+        end
+
+        local function apply()
           if #chosen > 1 then
             require("replacer.checkpoint").before_apply(cfg, chosen)
           end
           apply_func(chosen, new_text, cfg.write_changes, common.session_result(rstate, cfg))
-        else
-          if not sel.value then
-            return
-          end
-          ---@cast sel { value: RP_Match }
-          common.session_hold(rstate)
-          actions.close(prompt_bufnr)
-          apply_func({ sel.value }, new_text, cfg.write_changes, common.session_result(rstate, cfg))
         end
+
+        -- Ask where fzf-lua asks (every match of the list, or what <M-a> marked), and always in normal mode.
+        local all = #chosen == #items
+        if in_normal_mode() or (cfg.confirm_all and #chosen > 1 and (marked_all or all)) then
+          local key = "confirm_spots"
+          if marked then
+            key = all and "confirm_all" or "confirm_marked"
+          end
+          ask(messages.fmt(cfg, key, #chosen, common.file_count(chosen)), apply)
+          return
+        end
+
+        common.session_hold(rstate)
+        actions.close(prompt_bufnr)
+        apply()
       end
 
       local keys = (cfg.keymaps or {}) --[[@as RP_Keymaps]]
@@ -204,14 +291,16 @@ local function run(items, new_text, cfg, apply_func, rstate)
       -- treats <CR> as its own default select key, replaced in place).
       actions.select_default:replace(apply_selected_or_one)
 
-      -- toggle_select/toggle_select_prev: toggle + move
+      -- toggle_select/toggle_select_prev: toggle + move to the next / previous entry of the list. "worse" and
+      -- "better" follow that order whatever the sorting strategy is ("descending" lists from the bottom up), so
+      -- the same keys mark the same matches as in fzf-lua.
       local function toggle_next()
         actions.toggle_selection(prompt_bufnr)
-        actions.move_selection_next(prompt_bufnr)
+        actions.move_selection_worse(prompt_bufnr)
       end
       local function toggle_prev()
         actions.toggle_selection(prompt_bufnr)
-        actions.move_selection_previous(prompt_bufnr)
+        actions.move_selection_better(prompt_bufnr)
       end
       local key_next = keys.toggle_select or "<Tab>"
       local key_prev = keys.toggle_select_prev or "<S-Tab>"
@@ -222,32 +311,17 @@ local function run(items, new_text, cfg, apply_func, rstate)
 
       -- apply_all: replace ALL matches with optional confirmation
       local function do_all()
-        if cfg.confirm_all then
-          local messages = require("replacer.messages")
-          local msg = messages.fmt(cfg, "confirm_all_short", #items)
-          -- Close the picker before opening the confirm float: leaving it open
-          -- underneath a second focus-stealing float corrupts Telescope's
-          -- internal picker registry, so closing it afterward (from
-          -- on_answer) crashes on a nil picker lookup inside actions.close.
-          common.session_hold(rstate)
-          actions.close(prompt_bufnr)
-          confirm.open({
-            question = msg,
-            on_answer = function(yes)
-              if not yes then
-                common.session_end(rstate)
-                return
-              end
-              require("replacer.checkpoint").before_apply(cfg, items)
-              apply_func(items, new_text, cfg.write_changes, common.session_result(rstate, cfg))
-            end,
-          })
+        local function apply()
+          require("replacer.checkpoint").before_apply(cfg, items)
+          apply_func(items, new_text, cfg.write_changes, common.session_result(rstate, cfg))
+        end
+        if cfg.confirm_all or in_normal_mode() then
+          ask(messages.fmt(cfg, "confirm_all_short", #items), apply)
           return
         end
         common.session_hold(rstate)
         actions.close(prompt_bufnr)
-        require("replacer.checkpoint").before_apply(cfg, items)
-        apply_func(items, new_text, cfg.write_changes, common.session_result(rstate, cfg))
+        apply()
       end
       local key_all = keys.apply_all or "<C-a>"
       map("i", key_all, do_all)
@@ -263,31 +337,38 @@ local function run(items, new_text, cfg, apply_func, rstate)
         end
         local it = sel.value ---@type RP_Match
 
-        -- The session goes on in the reopened picker (or ends below).
-        common.session_hold(rstate)
-        actions.close(prompt_bufnr)
+        local function apply_and_reopen()
+          apply_func({ it }, new_text, cfg.write_changes, function(files, spots)
+            common.notify_result(files, spots, cfg)
+          end)
 
-        apply_func({ it }, new_text, cfg.write_changes, function(files, spots)
-          common.notify_result(files, spots, cfg)
-        end)
-
-        local remaining = {} ---@type RP_Match[]
-        for _, other in ipairs(items) do
-          if other.id ~= it.id then
-            remaining[#remaining + 1] = other
+          local remaining = {} ---@type RP_Match[]
+          for _, other in ipairs(items) do
+            if other.id ~= it.id then
+              remaining[#remaining + 1] = other
+            end
           end
+          if #remaining == 0 then
+            notify.info("no more matches")
+            common.session_end(rstate)
+            return
+          end
+          -- Drop the applied match from the full set too, so a later "clear
+          -- filters" cannot bring it back.
+          rstate.original = common.without(rstate.original, it.id)
+          vim.schedule(function()
+            run(remaining, new_text, cfg, apply_func, rstate)
+          end)
         end
-        if #remaining == 0 then
-          notify.info("no more matches")
-          common.session_end(rstate)
+
+        -- The session goes on in the reopened picker (or ends above).
+        if in_normal_mode() then
+          ask(messages.fmt(cfg, "confirm_spots", 1, 1), apply_and_reopen)
           return
         end
-        -- Drop the applied match from the full set too, so a later "clear
-        -- filters" cannot bring it back.
-        rstate.original = common.without(rstate.original, it.id)
-        vim.schedule(function()
-          run(remaining, new_text, cfg, apply_func, rstate)
-        end)
+        common.session_hold(rstate)
+        actions.close(prompt_bufnr)
+        apply_and_reopen()
       end
       local key_reopen = keys.replace_and_reopen or "<C-r>"
       map("i", key_reopen, do_reopen)
@@ -329,6 +410,7 @@ local function run(items, new_text, cfg, apply_func, rstate)
           if not changed then
             return
           end
+          marked_all = false -- the refreshed list starts without marks
           picker:refresh(
             finders.new_table({ results = items, entry_maker = entry_maker }),
             { reset_prompt = false }
@@ -340,6 +422,50 @@ local function run(items, new_text, cfg, apply_func, rstate)
       end
       map("i", key_filter, do_filter)
       map("n", key_filter, do_filter)
+
+      -- <M-a>: mark / unmark everything the query shows, as fzf-lua's "toggle-all" does. Not when the key is one
+      -- of replacer's own, or one the user's Telescope setup binds.
+      local key_mark_all = "<M-a>"
+      for _, own in ipairs({ key_next, key_prev, key_all, key_reopen, key_filter }) do
+        if key_codes(own) == key_codes("<M-a>") then
+          key_mark_all = nil
+        end
+      end
+      local mark_all_modes = {} ---@type string[]  -- where replacer bound it
+      if key_mark_all then
+        local function toggle_all()
+          marked_all = true
+          actions.toggle_all(prompt_bufnr)
+        end
+        for _, mode in ipairs({ "i", "n" }) do
+          if not user_binds(mode, key_mark_all) then
+            map(mode, key_mark_all, toggle_all)
+            mark_all_modes[#mark_all_modes + 1] = mode
+          end
+        end
+      end
+      -- a key of the user's own for "toggle all" counts the same
+      pcall(function()
+        actions.toggle_all:enhance({
+          post = function()
+            marked_all = true
+          end,
+        })
+      end)
+
+      -- The mouse selects and never writes. Telescope's own maps "select" the entry, here: replace it, on a
+      -- double click and on a single click into the preview.
+      local function click()
+        local pos = vim.fn.getmousepos()
+        local shown = action_state.get_current_picker(prompt_bufnr)
+        if shown and pos.winid == shown.results_win then
+          shown:set_selection(pos.line - 1)
+        end
+      end
+      for _, lhs in ipairs(CLICKS) do
+        map("i", lhs, click)
+        map("n", lhs, click)
+      end
 
       -- Double-escape: 1st <Esc> leaves insert -> Telescope normal mode,
       -- 2nd (normal mode, "quit" key) closes the picker.
@@ -365,6 +491,11 @@ local function run(items, new_text, cfg, apply_func, rstate)
         },
         { lhs = key_quit, desc = "replacer: close picker", modes = { "n" } },
       })
+      if #mark_all_modes > 0 then
+        common.register_which_key(prompt_bufnr, {
+          { lhs = "<M-a>", desc = "replacer: toggle all shown", modes = mark_all_modes },
+        })
+      end
 
       return true
     end,

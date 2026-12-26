@@ -102,6 +102,22 @@ local function drop_marks_action(cfg)
 end
 
 ---@internal
+--- Whether the list of rows grows upward from the prompt (fzf's "default" layout): "down" then leads towards
+--- the first row, so "mark and go to the next one" has to go up. replacer's own options count first, then the
+--- user's fzf-lua setup (its "telescope" profile is such a layout).
+---@param cfg RP_Config
+---@return boolean
+local function list_grows_upward(cfg)
+  local layout = cfg.fzf and cfg.fzf.fzf_opts and cfg.fzf.fzf_opts["--layout"]
+  if layout == nil then
+    local ok, config = pcall(require, "fzf-lua.config")
+    local globals = ok and config.globals or nil
+    layout = globals and globals.fzf_opts and globals.fzf_opts["--layout"]
+  end
+  return layout == "default"
+end
+
+---@internal
 ---@param old string
 ---@param items RP_Match[]
 ---@param new_text string
@@ -135,14 +151,13 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
     return base_title .. "> "
   end
 
-  -- Build candidates in "file:line:col: text\tIDxx"
+  -- Build candidates in "file:line:col: text\tIDxx". The tab is the delimiter of the row, so the visible part
+  -- must not hold one (see common.search_text).
   local source, idmap = {}, {}
   for i = 1, #items do
     local it = items[i] --[[@as RP_Match]]
-    local rel = vim.fn.fnamemodify(it.path, ":.")
-    local visible = string.format("%s:%d:%d: %s", rel, it.lnum, it.col0 + 1, it.line)
     local hidden = string.format("ID%d", it.id)
-    source[#source + 1] = visible .. "\t" .. hidden
+    source[#source + 1] = common.search_text(it) .. "\t" .. hidden
     idmap[hidden] = it
   end
 
@@ -234,16 +249,9 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
   ---@param message string  "confirm_all" or "confirm_marked"
   local function confirm_and_apply(chosen, message)
     local messages = require("replacer.messages")
-    local fileset, fc = {}, 0
-    for _, it in ipairs(chosen) do
-      if not fileset[it.path] then
-        fileset[it.path] = true
-        fc = fc + 1
-      end
-    end
     common.session_hold(rstate)
     confirm.open({
-      question = messages.fmt(cfg, message, #chosen, fc),
+      question = messages.fmt(cfg, message, #chosen, common.file_count(chosen)),
       on_answer = function(yes)
         if not yes then
           messages.info(cfg, messages.fmt(cfg, "cancelled"))
@@ -356,6 +364,13 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
     }
   end
 
+  -- "next" and "previous" are meant in the order of the list, as in Telescope: the same keys mark the same matches
+  -- in both pickers.
+  local next_row, prev_row = "down", "up"
+  if list_grows_upward(cfg) then
+    next_row, prev_row = "up", "down"
+  end
+
   local base = {
     prompt = current_prompt(),
     fzf_opts = {
@@ -368,7 +383,7 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
     -- Not `fzf_opts["--bind"]`: fzf-lua builds that option from `keymap.fzf` and
     -- drops whatever stands there. fzf itself already toggles on tab/shift-tab, so
     -- this only matters when the keys are remapped.
-    keymap = { fzf = { [key_next] = "toggle+down", [key_prev] = "toggle+up" } },
+    keymap = { fzf = { [key_next] = "toggle+" .. next_row, [key_prev] = "toggle+" .. prev_row } },
     actions = actions,
   }
   local opts = vim.tbl_deep_extend("force", base, cfg.fzf or {})

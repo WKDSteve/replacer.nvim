@@ -28,7 +28,7 @@
 ---@field after_write?  fun(ctx: table)|fun(ctx: table)[]
 
 ---@class RP_Config
----@field engine?               "fzf"|"telescope"|"auto"  -- picker UI; "auto" -> fzf-lua if present, else telescope
+---@field engine?               "fzf"|"telescope"|"auto"  -- picker UI; "auto" -> pickers.nvim's setting, else fzf-lua, else telescope
 ---@field search_engine?        "ripgrep"|"vimgrep"|"auto" -- match collector; "auto" -> rg if present, else vimgrep
 ---@field progress_style?       "auto"|"notify"|"statusline"|"fidget"|"float"|"kit"
 ---@field write_changes?        boolean
