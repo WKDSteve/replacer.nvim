@@ -53,7 +53,7 @@ a config change — see [commands.md](commands.md).
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `write_changes` | boolean | `true` | Write modified buffers on apply; `false` leaves them unsaved for you to review |
-| `confirm_all` | boolean | `true` | Confirm before replacing every match at once (`<C-a>`, `--all`, and `<CR>` in the picker after `<M-a>` or with every entry marked). In Telescope's normal mode every write asks, whatever this is set to |
+| `confirm_all` | boolean | `true` | Confirm before replacing every match at once (`<C-a>`, `--all`, and `<CR>` in the picker after `<M-a>` or with every entry marked). With `false`, `<M-a>` then `<CR>` writes all of them without a question, in both pickers. In Telescope's normal mode every write asks, whatever this is set to |
 | `confirm_wide_scope` | boolean | `false` | Extra confirmation for a non-buffer (cwd/dir) ALL apply |
 | `confirm_per_file` | boolean | `false` | ALL-mode: ask All/Skip/Only-some/Quit per file. **Supersedes** `confirm_all` and `confirm_wide_scope` when enabled |
 | `checkpoint` | boolean | `false` | ALL-mode: snapshot every touched file first, for `:ReplaceUndo` |

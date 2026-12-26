@@ -520,6 +520,8 @@ confirm_all~
     Ask for confirmation before replacing all matches at once: <C-a>, --all,
     and <CR> in the picker after <M-a> or with every entry marked. In
     Telescope's normal mode every write asks, whatever this is set to.
+    With false, <M-a> then <CR> writes all of them without a question, in
+    both pickers.
 
                                                     *replacer-config-hidden*
 hidden~
