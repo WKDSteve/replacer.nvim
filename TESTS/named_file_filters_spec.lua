@@ -123,6 +123,21 @@ do
         got
       )
     end
+    -- the same files named through a link to the project, as `/var` and `/private/var` are on macOS
+    local link = vim.fn.tempname()
+    if (vim.uv or vim.loop).fs_symlink(proj, link, { dir = true, junction = true }) then
+      local named = { link .. "/build/x.lua", link .. "/node_modules/x/y.lua", link .. "/keep.lua" }
+      local got = hits(engine, named, { exclude = { "build/", "node_*" } })
+      check(
+        engine .. ": excludes hold for files named through a link",
+        got == "keep.lua|keep.lua|keep.lua",
+        got
+      );
+      (vim.uv or vim.loop).fs_unlink(link);
+      (vim.uv or vim.loop).fs_rmdir(link)
+    else
+      print("n/a  no directory link can be made here")
+    end
     for _, case in ipairs({
       { "--exclude of its directory", { exclude = { "build/" } }, "build/new.lua" },
       { "--glob", { globs = { "*.txt" } }, "new.lua" },

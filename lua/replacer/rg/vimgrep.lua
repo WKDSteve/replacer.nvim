@@ -111,12 +111,35 @@ local fold = vim.fn.has("win32") == 1 and string.lower or function(s)
 end
 
 ---@internal
+--- `path` with the directory links of the part that exists resolved (macOS: `/var` is `/private/var`, which is what
+--- `getcwd` answers). The name of the file stays as given.
+---@param path string
+---@return string
+local function resolved(path)
+  local uv = vim.uv or vim.loop
+  local dir, rest = path, ""
+  while true do
+    local parent = vim.fs.dirname(dir)
+    if parent == dir then
+      return path
+    end
+    rest = vim.fs.basename(dir) .. (rest == "" and "" or "/" .. rest)
+    dir = parent
+    local real = uv.fs_realpath(dir)
+    if real then
+      return (real:gsub("\\", "/"):gsub("/+$", "")) .. "/" .. rest
+    end
+  end
+end
+
+---@internal
 --- The part of a file that is named as the scope which the excludes hold its directories against: below the working
 --- directory, else below the root of its git repository, else its name alone.
 ---@param path string
 ---@return string
 local function below_scope(path)
   local full = vim.fn.fnamemodify(path, ":p"):gsub("\\", "/")
+  local real_full
   local function under(base)
     if not base then
       return nil
@@ -124,6 +147,15 @@ local function below_scope(path)
     base = base:gsub("\\", "/"):gsub("/+$", "") .. "/"
     if fold(full:sub(1, #base)) == fold(base) then
       return full:sub(#base + 1)
+    end
+    -- the same place under another name: compare with the directory links resolved
+    real_full = real_full or resolved(full)
+    local real_base = (vim.uv or vim.loop).fs_realpath(base)
+    if real_base then
+      real_base = real_base:gsub("\\", "/"):gsub("/+$", "") .. "/"
+      if fold(real_full:sub(1, #real_base)) == fold(real_base) then
+        return real_full:sub(#real_base + 1)
+      end
     end
     return nil
   end
