@@ -8,7 +8,8 @@ of file contents.
 
 `:ReplaceBatch[!] {source} [scope] [--flags]` runs multiple `{old → new}`
 pairs in one command, sourced from a file, the clipboard, or the quickfix
-list — one full `:Replace` dispatch per pair. With `confirm_all` on and no
+list — one full `:Replace` dispatch per pair, each applied to all its matches
+without a picker. With `confirm_all` on and no
 `--dry`, the whole batch is confirmed once up front, not once per pair; a
 "no" cancels the batch before anything is dispatched.
 
@@ -18,8 +19,8 @@ list — one full `:Replace` dispatch per pair. With `confirm_all` on and no
 
 ## History
 
-`:ReplaceHistory` shows a chooser (`ui.kit` select) over the last 50 applies
-and re-runs the chosen one.
+`:ReplaceHistory` shows a chooser (`ui.kit` select) over the last applies
+(`history_max_entries`, default 50) and re-runs the chosen one.
 
 - **Module:** `history.lua` (`M.add`, `M.pick`, `M.register`)
 - **Usercmds:** `:ReplaceHistory` (see

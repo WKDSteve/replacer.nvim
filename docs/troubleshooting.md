@@ -64,9 +64,10 @@ Occurrences:
   #3: bytes [10:13] chars [10:14] text='test'
 ```
 
-**If only 1 occurrence is shown:**
-→ ripgrep delivers incomplete submatches
-→ Fixed: the fallback scan in `rg.lua` kicks in
+`analyze` does not use ripgrep, it searches the line itself. If it shows three
+and the picker only one, check the filters and flags of the run (`--word`,
+`--code-only`, a range). If it shows one, the line holds the text only once as
+written: `analyze` is case-sensitive.
 
 ---
 
@@ -120,7 +121,7 @@ $ rg --json "test" file.lua
 
 **Case A: a ripgrep error**
 ```
-[replacer] [SearchError] rg failed: <error message>
+[replacer] [SearchError] ripgrep failed: <error message>
 ```
 → check the ripgrep options in the config
 
@@ -217,6 +218,9 @@ require("replacer").setup({
 " Finds: "test", "Test", "TEST" (all lowercase: case is ignored)
 ```
 
+Smart case is ripgrep's. The vimgrep backend, and the scan of a buffer with
+unsaved changes, always match case-sensitively.
+
 ### 3. Scope Confusion
 
 ```vim
@@ -287,7 +291,7 @@ If the problems persist, collect the following info:
 "spot(s) skipped" warnings for all matches
 
 ## Environment
-- Neovim: 0.10.0
+- Neovim: 0.11.0
 - Ripgrep: 14.0.3
 - File Encoding: utf-8
 

@@ -171,16 +171,16 @@ See [`bindings/keymaps.lua`](../lua/replacer/bindings/keymaps.lua).
 
 ## Autocommands
 
-Exactly one, and it is buffer-local.
+All of them belong to a window replacer opened itself.
 
-| Event | Group | Buffer | Effect |
+| Event | Group | Where | Effect |
 | --- | --- | --- | --- |
-| `TextChanged`, `TextChangedI` | `ReplacerTestPanel` | the `:ReplaceTest` panel only | Re-highlight the sample line as the pattern is typed |
+| `TextChanged`, `TextChangedI` | `ReplacerTestPanel` | buffer-local, the `:ReplaceTest` panel | Re-highlight the sample line as the pattern is typed |
+| `WinClosed` (fzf-lua), `BufWipeout` (Telescope) | none | one-shot, the picker's window or prompt buffer | Notice that the picker was closed, so the run can end |
 
-It dies with the panel buffer (`bufhidden = "wipe"`), so it can neither stack
-across reloads nor fire anywhere else. replacer.nvim registers **no global
-autocommand and no global keymap** — everything it binds is buffer-local to a
-window it opened itself.
+The panel's one dies with the panel buffer, so it can neither stack across
+reloads nor fire anywhere else. replacer.nvim registers **no global
+autocommand and no global keymap**.
 
 See [`bindings/autocmds.lua`](../lua/replacer/bindings/autocmds.lua).
 

@@ -41,7 +41,7 @@ second plugin.
 ```lua
 {
   "WKDSteve/replacer.nvim",
-  dependencies = { "WKDSteve/lib.nvim", "ibhagwan/fzf-lua" },
+  dependencies = { "WKDSteve/lib.nvim", "WKDSteve/ui.nvim", "ibhagwan/fzf-lua" },
   opts = { progress_style = "auto" },
 }
 ```

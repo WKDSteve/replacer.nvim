@@ -12,5 +12,5 @@ In the picker:
 | `<Esc>` `<Esc>` | Close — the second press, so one `<Esc>` never loses a selection |
 
 All of them are configurable and all of them are buffer-local. The full set,
-together with the commands and the single autocommand, is
+together with the commands and the autocommands, is
 [BINDINGS.md](BINDINGS.md); the flags are [commands.md](commands.md).

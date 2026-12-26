@@ -18,7 +18,7 @@ per question, so nothing has to be read end to end.
 | | |
 | --- | --- |
 | [commands.md](commands.md) | All fourteen commands, their grammar, and all 41 flags |
-| [BINDINGS.md](BINDINGS.md) | Commands, picker keymaps and the single autocommand, on one page |
+| [BINDINGS.md](BINDINGS.md) | Commands, picker keymaps and autocommands, on one page |
 | [WORKFLOW.md](WORKFLOW.md) | Not what each feature is — how they combine into habits worth keeping |
 | [progress-indicator.md](progress-indicator.md) | The six `progress_style` values, with recordings, and how to drive the headless one from your own statusline |
 

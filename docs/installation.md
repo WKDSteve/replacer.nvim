@@ -33,7 +33,11 @@ the indicator, never to `lib.nvim`/`ui.nvim` themselves.
 {
   "WKDSteve/replacer.nvim",
   version = "*",
-  cmd = { "Replace", "Replacer", "Surround", "Wrap" }, -- lazy-load on first use
+  cmd = { -- lazy-load on first use
+    "Replace", "Replacer", "Surround", "Wrap", "ReplaceRoot", "ReplaceBatch",
+    "ReplaceFNames", "ReplaceHistory", "ReplacePreset", "ReplaceSavePreset",
+    "ReplaceUndo", "ReplaceEscape", "ReplaceTest", "ReplaceDebug",
+  },
   dependencies = {
     "WKDSteve/lib.nvim",
     "WKDSteve/ui.nvim",
@@ -70,5 +74,6 @@ vim.g.lib_nvim_deps_disable_first_run = true          -- every plugin
 
 reports Neovim's version, whether `lib.nvim` and the modules replacer
 needs from it (`lib.nvim.bindings.usercmd.composer`, `lib.nvim.hooks`,
-`lib.lua.config`) resolved, which search backend and picker were detected, config validity,
-UTF-8 support, and the declared tools. See [health.md](health.md).
+`lib.lua.config`, `lib.lua.strings`) resolved, whether ripgrep and a picker are
+there, the configured search backend, config validity, UTF-8 support, and the
+declared tools. See [health.md](health.md).

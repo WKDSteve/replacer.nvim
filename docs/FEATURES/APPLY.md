@@ -11,7 +11,7 @@ writes the plan as a patch or JSON file instead of (or alongside) showing
 it.
 
 - **Module:** `export.lua` (`M.build_results`, `M.build_patch`,
-  `M.build_json`, `M.write_export`), `init.lua` (`plan`)
+  `M.build_json`, `M.write_export`), `dispatch.lua` (`plan`)
 - **Usercmds:** `--dry`, `--export={path}` flags on `:Replace`
 
 ## Safe-mode
