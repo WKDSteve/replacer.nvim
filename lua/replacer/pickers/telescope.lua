@@ -458,8 +458,13 @@ local function run(items, new_text, cfg, apply_func, rstate)
       local function click()
         local pos = vim.fn.getmousepos()
         local shown = action_state.get_current_picker(prompt_bufnr)
-        if shown and pos.winid == shown.results_win then
-          shown:set_selection(pos.line - 1)
+        if not shown or not shown.manager or pos.winid ~= shown.results_win or pos.line < 1 then
+          return
+        end
+        -- only a row that holds an entry: Telescope wraps the number of an empty one round to another entry
+        local row = pos.line - 1
+        if shown.manager:get_entry(shown:get_index(row)) then
+          shown:set_selection(row)
         end
       end
       for _, lhs in ipairs(CLICKS) do

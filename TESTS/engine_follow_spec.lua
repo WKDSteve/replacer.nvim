@@ -146,6 +146,36 @@ do
   )
 end
 
+-- :checkhealth names the picker a run opens, and who chose it
+do
+  local lines = {} ---@type string[]
+  local function record(msg)
+    lines[#lines + 1] = tostring(msg)
+  end
+  local real_health = vim.health
+  vim.health = { start = record, ok = record, warn = record, error = record, info = record } --[[@as table]]
+  local health = require("replacer.health")
+  local function line_of(pickers)
+    installed, pickers_engine = { ["fzf-lua"] = true, telescope = true }, pickers
+    stand_in()
+    lines = {}
+    health.check()
+    for _, line in ipairs(lines) do
+      if line:find("Picker engine", 1, true) then
+        return line
+      end
+    end
+  end
+  local followed, own = line_of("telescope"), line_of("auto")
+  vim.health = real_health
+  check(
+    "health: the followed setting",
+    followed == "Picker engine: auto (resolves to telescope, as pickers.nvim is set)",
+    followed
+  )
+  check("health: replacer's own order", own == "Picker engine: auto (resolves to fzf-lua)", own)
+end
+
 print(string.format("\n%d passed, %d failed", pass, fail))
 if fail > 0 then
   vim.cmd("cquit 1")

@@ -81,6 +81,24 @@ return {
       expect = [[_G.changed() == "" and _G.floating() and _G.ended == 0]],
       note = "nothing written either",
     },
+
+    -- a click on an empty row of the list (Telescope would wrap its number round to another entry)
+    {
+      lua = [[for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+        local buf = vim.api.nvim_win_get_buf(win)
+        if vim.bo[buf].filetype == "TelescopeResults" then
+          local row = vim.fn.line("w0", win)
+          assert(vim.api.nvim_buf_get_lines(buf, row - 1, row, false)[1]:match("^%s*$"), "no empty row")
+          local at = vim.fn.screenpos(win, row, 1)
+          for _, key in ipairs({ "<LeftMouse>", "<LeftRelease>" }) do
+            vim.api.nvim_input(("%s<%d,%d>"):format(key, at.col + 2, at.row - 1))
+          end
+        end
+      end]],
+      note = "a click above the entries",
+    },
+    { steady = 500, timeout = 5000 },
+    { expect = [[_G.rows_with("> a.txt:3:1") == 1]], note = "the selection stays" },
     { input = "<CR>" },
     {
       wait = [[_G.changed() == "3"]],
