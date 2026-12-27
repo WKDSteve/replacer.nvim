@@ -69,7 +69,7 @@ local function query_matches_nothing(call, source)
   end
   local ok, res = pcall(function()
     local opts = { stdin = table.concat(source, "\n") .. "\n", timeout = FILTER_TIMEOUT_MS }
-    return vim.system(require("replacer.start_argv")(cmd), opts):wait()
+    return require("replacer.start_text").system(require("replacer.start_argv")(cmd), opts):wait()
   end)
   if not ok then
     return false

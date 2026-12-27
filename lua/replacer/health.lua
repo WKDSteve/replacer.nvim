@@ -23,7 +23,7 @@ local function get_version(cmd, args)
   local ok, result
   if vim.system then
     local argv = require("replacer.start_argv")(vim.list_extend({ cmd }, args))
-    local obj = vim.system(argv, { text = true }):wait()
+    local obj = require("replacer.start_text").system(argv, { text = true }):wait()
     ok = obj.code == 0
     result = obj.stdout or ""
   else

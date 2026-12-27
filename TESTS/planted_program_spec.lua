@@ -140,7 +140,8 @@ do
     vim.fs.dirname(debug.getinfo(require("replacer.start_argv"), "S").source:sub(2)):gsub("\\", "/")
   local past = {}
   for name, kind in vim.fs.dir(lua, { depth = 10 }) do
-    if kind == "file" and name:sub(-4) == ".lua" then
+    -- `start_text` starts the argv its caller got from the helper
+    if kind == "file" and name:sub(-4) == ".lua" and not name:find("start_text", 1, true) then
       local lines = vim.fn.readfile(lua .. "/" .. name)
       for i, line in ipairs(lines) do
         local code = line:gsub("%-%-.*$", "")
