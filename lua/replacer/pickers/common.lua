@@ -43,6 +43,63 @@ function M.new_refine()
   })
 end
 
+--- Apply one match and move the other matches of its file to where their text is afterwards: the replacement moves
+--- what stands behind it on the line, and the lines below when it has a newline. Read from the buffer, because the
+--- apply may re-case or expand the replacement. When the line does not look as expected, nothing is moved: the next
+--- apply then skips what it does not find.
+---@param apply_func fun(items: RP_Match[], new_text: string, write_changes: boolean, on_result?: fun(files: integer, spots: integer))
+---@param it RP_Match           # the match to apply
+---@param others RP_Match[]     # changed in place
+---@param new_text string
+---@param write_changes boolean
+---@param on_result fun(files: integer, spots: integer)
+---@return nil
+function M.apply_and_move(apply_func, it, others, new_text, write_changes, on_result)
+  local ok, bufnr = pcall(vim.fn.bufadd, it.path)
+  if ok and bufnr > 0 then
+    pcall(vim.fn.bufload, bufnr)
+  end
+  local loaded = ok and bufnr > 0 and vim.api.nvim_buf_is_loaded(bufnr)
+  local count = loaded and vim.api.nvim_buf_line_count(bufnr)
+
+  apply_func({ it }, new_text, write_changes, on_result)
+
+  if not count or not vim.api.nvim_buf_is_loaded(bufnr) then
+    return
+  end
+  local added = vim.api.nvim_buf_line_count(bufnr) - count
+  if added < 0 then
+    return
+  end
+  local lines = vim.api.nvim_buf_get_lines(bufnr, it.lnum - 1, it.lnum + added, false)
+  local block = table.concat(lines, "\n")
+  local head, tail = it.line:sub(1, it.col0), it.line:sub(it.col0 + #it.old + 1)
+  if
+    block == it.line
+    or #block < #head + #tail
+    or block:sub(1, #head) ~= head
+    or block:sub(#block - #tail + 1) ~= tail
+  then
+    return
+  end
+
+  local lnum, stop = it.lnum, it.col0 + #it.old
+  for _, other in ipairs(others) do
+    if other ~= it and other.path == it.path then
+      if other.lnum > lnum then
+        other.lnum = other.lnum + added
+      elseif other.lnum == lnum and other.col0 >= stop then
+        local from_end = #other.line - other.col0
+        other.lnum = lnum + added
+        other.line = lines[#lines]
+        other.col0 = #other.line - from_end
+      elseif other.lnum == lnum then
+        other.line = lines[1]
+      end
+    end
+  end
+end
+
 --- Copy of `list` without the entry whose `.id` equals `id`.
 ---@param list RP_Match[]
 ---@param id integer

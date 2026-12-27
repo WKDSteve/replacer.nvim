@@ -338,9 +338,16 @@ local function run(items, new_text, cfg, apply_func, rstate)
         local it = sel.value ---@type RP_Match
 
         local function apply_and_reopen()
-          apply_func({ it }, new_text, cfg.write_changes, function(files, spots)
-            common.notify_result(files, spots, cfg)
-          end)
+          common.apply_and_move(
+            apply_func,
+            it,
+            rstate.original,
+            new_text,
+            cfg.write_changes,
+            function(files, spots)
+              common.notify_result(files, spots, cfg)
+            end
+          )
 
           local remaining = {} ---@type RP_Match[]
           for _, other in ipairs(items) do
