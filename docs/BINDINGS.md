@@ -199,6 +199,16 @@ See [`bindings/keymaps.lua`](../lua/replacer/bindings/keymaps.lua).
 
 ---
 
+## Tree view (opt-in key)
+
+With `tree = true` (the default) a tree that reads `lib.nvim.tree.registry`
+offers "Replace in this file or folder" in its menu and action list. There is
+no key by default; `tree = { key = "<leader>r" }` puts it on that key in the
+tree buffer. `tree = false` offers nothing. See
+[api.md](api.md#in-a-tree-view).
+
+---
+
 ## Autocommands
 
 All of them belong to a window replacer opened itself.
