@@ -30,7 +30,9 @@ without a picker. With `confirm_all` on and no
 
 `:ReplaceSavePreset {name} {old} {new} [scope] [--flags]` saves a named,
 reusable replace request; `:ReplacePreset {name}` re-runs it exactly as
-saved, with `<Tab>` completion over saved names.
+saved, with `<Tab>` completion over saved names. That includes `--dry`,
+`--export`, `--to-quickfix` and `--to-loclist`: such a preset writes nothing to
+the searched files.
 
 - **Module:** `presets.lua` (`M.save`, `M.as_request`, `M.names`,
   `M.register`)
