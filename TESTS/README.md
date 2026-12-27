@@ -81,6 +81,12 @@ See `.github/workflows/ci.yml` for the CI call.
 - `subprocess_limits_spec.lua` — the blocking calls outside the search have a time
   limit: a `rg --files`/`--type-list` or `fzf --filter` run that hits it or is
   killed searches and writes nothing, and says so.
+- `batch_empty_spec.lua` — how `:ReplaceBatch` reads a line: `old => ` is an
+  empty replacement, `old =>` without the blank is rejected.
+- `batch_no_write_spec.lua` — `:ReplaceBatch` asks only when something gets
+  written, not for `--dry`, `--export`, `--to-quickfix` or `--to-loclist`.
+- `changed_rename_spec.lua` — `--also-rename-file` with `--changed` and one file
+  as scope offers the rename.
 - `spec_coverage.lua` — every script under `TESTS/` is matched by
   `spec_pattern` of `.testing.lua` (or is a listed helper, which must not be).
 - `refine_wiring.lua` — `replacer.pickers.common`'s `without()` and the
