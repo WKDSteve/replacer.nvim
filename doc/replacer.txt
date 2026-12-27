@@ -347,7 +347,8 @@ Keys other than <CR> and <M-a> are configurable via `keymaps` in setup(), see
     Parameters:~
         {pattern}  Literal text to search for. Regex is NOT supported here (the
                    replacement is a fixed string, so each match must be equal);
-                   search is always forced to literal mode.
+                   search is always forced to literal mode and to the casing
+                   of {pattern}, whatever "smart_case" says.
         [delim]    The wrapper. One of:
                      • a literal char/string:  ` " ' * ** _  (used on both sides)
                      • a named alias (see below)

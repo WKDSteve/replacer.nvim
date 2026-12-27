@@ -197,6 +197,9 @@ local function build_request(pattern, delim, scope, req, line_range, nested, col
   -- Regex would need per-match capture expansion, which the applier does not do;
   -- force literal so `new` is a valid fixed replacement for every spot.
   req.overrides.literal = true
+  -- The same for the casing: with smart case "todo" also finds "Todo" and "TODO", and the fixed replacement
+  -- would rewrite both to the pattern's spelling.
+  req.overrides.smart_case = false
   -- Idempotency: unless --nested was given, skip spots already wrapped by this
   -- delimiter so repeated :Surround runs don't stack extra layers.
   local skip_filter
@@ -434,12 +437,15 @@ FLAGS[#FLAGS + 1] = {
   desc = "Alias of --nested: wrap already-surrounded matches too",
 }
 
--- build_request() forces literal mode, so the two flags that would switch
--- :Replace to regex mode do nothing here. The copy above is :Surround's own
--- (deepcopy), so correcting their text does not touch :Replace's help.
+-- build_request() forces literal mode and the pattern's own casing, so the flags
+-- that would switch :Replace to regex mode or smart case do nothing here. The
+-- copy above is :Surround's own (deepcopy), so correcting their text does not
+-- touch :Replace's help.
 for _, spec in ipairs(FLAGS) do
   if spec.name == "regex" or spec.name == "no-literal" then
     spec.desc = "No effect here: :Surround always matches literally"
+  elseif spec.name == "smart-case" then
+    spec.desc = "No effect here: :Surround matches the pattern's casing only"
   end
 end
 
