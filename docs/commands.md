@@ -84,8 +84,9 @@ default off for this run, except `--dry`, `--all`, `--to-quickfix` and
 ```
 
 Wraps every occurrence of `{pattern}` with a delimiter. Search is always
-literal; every `:Replace` flag applies, plus `--nested` (alias
-`--allow-nested`).
+literal and matches the pattern's casing only (`todo` leaves `TODO` alone,
+whatever `smart_case` says); every other `:Replace` flag applies, plus
+`--nested` (alias `--allow-nested`).
 
 `[delim]` is a literal string (`` ` `` `"` `'` `*` `**` `_`), a named alias,
 or a bracket opener that pairs with its closer (`(` `[` `{` `<`). Omit it to
