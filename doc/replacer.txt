@@ -323,11 +323,18 @@ Keys other than <CR> and <M-a> are configurable via `keymaps` in setup(), see
     <Esc> or q.
 
                                                               *:ReplaceDebug*
-:ReplaceDebug {inspect|analyze {line} {pattern}}
-    Developer utility, registered by setup(). `inspect` reports the state of
-    the current buffer (path, line count, filetype, encoding, line lengths);
-    `analyze` lists every literal, case-sensitive occurrence of {pattern} on
-    line {line} with byte and character offsets.
+:ReplaceDebug inspect
+:ReplaceDebug analyze {line} {pattern}
+    Developer tool for troubleshooting; registered by setup(), not at load.
+
+    inspect    Show the current buffer's path, line count, modified state,
+               filetype and encoding, and the byte and character lengths of
+               the first five lines.
+    analyze    List every literal, case-sensitive occurrence of {pattern} on
+               line {line} of the current buffer, with byte and character
+               offsets. {pattern} is the rest of the command line.
+
+    Without an argument the usage is shown.
 
                                                                  *:Surround*
                                                                      *:Wrap*
@@ -383,20 +390,6 @@ Keys other than <CR> and <M-a> are configurable via `keymaps` in setup(), see
         :'<,'>Surround item *            " *item*  within the selected lines
         :Surround word                   " prompt: "Surround with: "
         :Surround word ** --nested       " wrap even already-**bold** matches
-
-                                                               *:ReplaceDebug*
-:ReplaceDebug inspect
-:ReplaceDebug analyze {line} {pattern}
-    Developer tool for troubleshooting; registered by setup(), not at load.
-
-    inspect    Show the current buffer's path, line count, modified state,
-               filetype and encoding, and the byte and character lengths of
-               the first five lines.
-    analyze    List every literal, case-sensitive occurrence of {pattern} on
-               line {line} of the current buffer, with byte and character
-               offsets. {pattern} is the rest of the command line.
-
-    Without an argument the usage is shown.
 
 ==============================================================================
 6. CONFIGURATION                                    *replacer-configuration*
