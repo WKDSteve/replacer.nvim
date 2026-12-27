@@ -536,7 +536,9 @@ exclude_git_dir~
     Type: boolean
     Default: true
 
-    Explicitly exclude .git/ directory.
+    Leave .git out of a folder search: the directory, and the .git file of a
+    worktree or submodule. A --glob of yours does not take it back in. A
+    file you name as the scope is still searched.
 
                                                    *replacer-config-literal*
 literal~

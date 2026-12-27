@@ -35,7 +35,7 @@ a config change — see [commands.md](commands.md).
 | `exclude` | string[] | `{}` | Default exclude path/glob patterns, e.g. `{ "node_modules" }` |
 | `hidden` | boolean | `true` | Include dotfiles (`--hidden`) |
 | `git_ignore` | boolean | `true` | Respect `.gitignore`; `false` passes `--no-ignore` |
-| `exclude_git_dir` | boolean | `true` | Exclude `.git/` explicitly (`--glob !.git`) |
+| `exclude_git_dir` | boolean | `true` | Leave `.git` out of a folder search (the directory, and the `.git` file of a worktree or submodule), also when a `--glob` of yours would match it. A file you name as the scope is still searched |
 
 ## Matching
 
