@@ -239,9 +239,16 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
   local function apply_and_reopen(it)
     -- The session goes on in the reopened picker (or ends below).
     common.session_hold(rstate)
-    apply_func({ it }, new_text, cfg.write_changes, function(files, spots)
-      common.notify_result(files, spots, cfg)
-    end)
+    common.apply_and_move(
+      apply_func,
+      it,
+      rstate.original,
+      new_text,
+      cfg.write_changes,
+      function(files, spots)
+        common.notify_result(files, spots, cfg)
+      end
+    )
 
     local remaining = {} ---@type RP_Match[]
     for _, other in ipairs(items) do
