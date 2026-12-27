@@ -90,6 +90,9 @@ local function build_rg_args(old, roots, cfg)
 
   if cfg.smart_case then
     args[#args + 1] = "-S"
+  else
+    -- said outright: a "--smart-case" or "-i" in the user's ripgrep config would apply otherwise
+    args[#args + 1] = "--case-sensitive"
   end
   if cfg.literal then
     args[#args + 1] = "--fixed-strings"
