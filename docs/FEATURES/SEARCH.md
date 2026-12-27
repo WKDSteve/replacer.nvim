@@ -26,6 +26,9 @@ only in `setup()` — a one-off search doesn't need a config change.
 
 ## Native vimgrep backend with automatic fallback
 
+Like ripgrep, it leaves out binary files (a NUL byte near the start) that it
+finds while walking a folder; a file named as the scope is searched.
+
 When ripgrep isn't installed (or `search_engine = "vimgrep"` is set
 explicitly), matching falls back to a native Neovim implementation instead
 of failing outright.
