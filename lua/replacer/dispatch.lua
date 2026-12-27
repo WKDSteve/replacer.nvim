@@ -161,7 +161,12 @@ local function make_applier(request, cfg, single_file, tally, finish, gate)
       -- --also-rename-file: single-file scope only (never a directory tree:
       -- that is the job of :ReplaceFNames). Guarded so a rename-assist failure never
       -- affects the content apply it followed.
-      if cfg._also_rename_file and single_file and written > 0 and chosen[1] then
+      if
+        cfg._also_rename_file
+        and (single_file or cfg._single_file_scope)
+        and written > 0
+        and chosen[1]
+      then
         pcall(function()
           require("replacer.rename_assist").maybe_rename(
             chosen[1].path,

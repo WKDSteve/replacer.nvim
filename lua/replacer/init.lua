@@ -212,6 +212,8 @@ function M.run(request, new_text, scope, all)
     return -- resolve_scope already notified on edge cases
   end
   ---@cast roots string[]
+  -- --changed collects from a list of files and so no longer says whether one file was asked for
+  cfg._single_file_scope = single_file
 
   -- Collection is wrapped so both paths -- plain scope and --changed, whose
   -- git lookup is asynchronous now -- reach it the same way.
