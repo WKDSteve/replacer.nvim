@@ -49,7 +49,8 @@ prompts go on with the remaining files. No prompt opens over the open picker.
 `--checkpoint` snapshots every about-to-be-touched file before an ALL apply
 (`--all`, or applying all or several matches in the picker);
 `:ReplaceUndo [id]` restores files from that snapshot (most recent when
-`[id]` is omitted).
+`[id]` is omitted). The snapshot is taken right before the first write: a run
+answered with "no" or "Quit" leaves no checkpoint.
 
 - **Module:** `checkpoint.lua` (`M.create`, `M.list`, `M.undo`,
   `M.register`)
