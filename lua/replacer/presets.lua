@@ -101,6 +101,11 @@ function M.save(name, request)
     all = request.all and true or false,
     overrides = request.overrides or {},
     filters = request.filters or { file_types = {}, globs = {}, exclude = {} },
+    -- the flags that keep a run from writing: without them the preset would replace instead
+    dry = request.dry or nil,
+    export = request.export,
+    to_quickfix = request.to_quickfix or nil,
+    to_loclist = request.to_loclist or nil,
   }
   return save(presets)
 end
@@ -159,8 +164,10 @@ function M.request_from(p)
     new = p.new,
     scope = (type(p.scope) == "string") and p.scope or "",
     all = p.all and true or false,
-    dry = false,
-    export = nil,
+    dry = p.dry and true or false,
+    export = (type(p.export) == "string" and p.export ~= "") and p.export or nil,
+    to_quickfix = p.to_quickfix == true or nil,
+    to_loclist = p.to_loclist == true or nil,
     line_range = nil,
     overrides = overrides,
     filters = {
