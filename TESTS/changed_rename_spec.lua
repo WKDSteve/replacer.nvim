@@ -87,11 +87,20 @@ for _, case in ipairs({
   { name = "changed", flags = " --changed" },
 }) do
   local top = repo(case.name)
-  check(case.name .. ": the run ends", run(("widget gadget %s/widget.lua --also-rename-file%s"):format(top, case.flags)))
+  check(
+    case.name .. ": the run ends",
+    run(("widget gadget %s/widget.lua --also-rename-file%s"):format(top, case.flags))
+  )
   check(case.name .. ": the rename is offered", #renames() == 1, asked)
-  check(case.name .. ": renamed, with the new content", text(top .. "/gadget.lua") == "local gadget = 1")
+  check(
+    case.name .. ": renamed, with the new content",
+    text(top .. "/gadget.lua") == "local gadget = 1"
+  )
   check(case.name .. ": the old name is gone", not exists(top .. "/widget.lua"))
-  check(case.name .. ": the other file is as it was", text(top .. "/widget_other.lua") == "local widget = 2")
+  check(
+    case.name .. ": the other file is as it was",
+    text(top .. "/widget_other.lua") == "local widget = 2"
+  )
 end
 
 -- a folder as scope: --also-rename-file is for one file only
@@ -100,7 +109,8 @@ check("folder: the run ends", run(("widget gadget %s --also-rename-file --change
 check("folder: no rename is offered", #renames() == 0, asked)
 check(
   "folder: the names stay, the contents are replaced",
-  text(top .. "/widget.lua") == "local gadget = 1" and text(top .. "/widget_other.lua") == "local gadget = 2"
+  text(top .. "/widget.lua") == "local gadget = 1"
+    and text(top .. "/widget_other.lua") == "local gadget = 2"
 )
 
 vim.fn.delete(root, "rf")

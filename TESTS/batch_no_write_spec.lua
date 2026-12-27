@@ -65,7 +65,12 @@ local function untouched()
   return table.concat(vim.fn.readfile(src .. "/a.txt"), "\n") == "alpha\nbeta"
 end
 
-for _, flags in ipairs({ "--dry", "--export=" .. tmp .. "/plan.patch", "--to-quickfix", "--to-loclist" }) do
+for _, flags in ipairs({
+  "--dry",
+  "--export=" .. tmp .. "/plan.patch",
+  "--to-quickfix",
+  "--to-loclist",
+}) do
   local name = flags:match("^%-%-[%a-]+")
   run(flags)
   check(name .. ": no question", #asked == 0, asked)
@@ -75,11 +80,16 @@ end
 
 check(
   "--export: a plan per pair",
-  vim.fn.filereadable(tmp .. "/plan-1.patch") == 1 and vim.fn.filereadable(tmp .. "/plan-2.patch") == 1
+  vim.fn.filereadable(tmp .. "/plan-1.patch") == 1
+    and vim.fn.filereadable(tmp .. "/plan-2.patch") == 1
 )
 
 run("")
-check("a real run still asks", #asked == 1 and asked[1]:find("Apply 2 replace pair", 1, true) ~= nil, asked)
+check(
+  "a real run still asks",
+  #asked == 1 and asked[1]:find("Apply 2 replace pair", 1, true) ~= nil,
+  asked
+)
 check("answered with no: nothing written", untouched() and ended == 0, ended)
 
 vim.fn.delete(tmp, "rf")

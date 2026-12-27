@@ -121,7 +121,11 @@ vim.wait(10000, function()
   return ended >= 2
 end, 20)
 
-check("the match is deleted, the next pair runs", read(src .. "/a.txt") == "keep  keep\ntwo\n", read(src .. "/a.txt"))
+check(
+  "the match is deleted, the next pair runs",
+  read(src .. "/a.txt") == "keep  keep\ntwo\n",
+  read(src .. "/a.txt")
+)
 check("a file without a match is as it was", read(src .. "/b.txt") == "untouched\n")
 check("a file outside the scope is as it was", read(tmp .. "/outside.txt") == "drop beta\n")
 
