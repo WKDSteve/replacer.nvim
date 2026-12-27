@@ -72,16 +72,12 @@ still correct, just not visually merged.
 require("replacer").setup({ progress_style = "notify" })
 ```
 
-Recorded: [`Materials/progress/notify.mp4`](Materials/progress/notify.mp4).
-
 ### `"statusline"`
 
 This style **draws nothing**. It exists specifically so you can surface the
 live search status inside your *own* statusline instead of a separate
 notification or floating window. See the [dedicated section](#using-the-statusline-style)
-below — this is the style most worth reading the details on. Recorded (as
-driven from a real statusline component):
-[`Materials/progress/statusline.mp4`](Materials/progress/statusline.mp4).
+below — this is the style most worth reading the details on.
 
 ### `"fidget"`
 
@@ -94,8 +90,6 @@ already handles the detection).
 ```lua
 require("replacer").setup({ progress_style = "fidget" })
 ```
-
-Recorded: [`Materials/progress/fidget.mp4`](Materials/progress/fidget.mp4).
 
 ### `"float"`
 
@@ -122,8 +116,7 @@ require("replacer").setup({ progress_style = "float" })
 ![The float progress window in the bottom-right corner](Materials/progress_float.png)
 
 The window auto-closes a moment after the search finishes (or is cancelled),
-showing the final result text first. Recorded:
-[`Materials/progress/float.mp4`](Materials/progress/float.mp4).
+showing the final result text first.
 
 ### `"kit"`
 
