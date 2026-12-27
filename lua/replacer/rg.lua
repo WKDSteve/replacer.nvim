@@ -107,10 +107,6 @@ local function build_rg_args(old, roots, cfg)
   if cfg.git_ignore == false then
     args[#args + 1] = "--no-ignore"
   end
-  if cfg.exclude_git_dir then
-    args[#args + 1] = "--glob"
-    args[#args + 1] = "!.git"
-  end
   if cfg.safe_mode and cfg.max_file_size and cfg.max_file_size > 0 then
     args[#args + 1] = "--max-filesize"
     -- digits only: `tostring` writes a huge limit as 9.007199254741e+15, which rg refuses
@@ -137,6 +133,12 @@ local function build_rg_args(old, roots, cfg)
       args[#args + 1] = "--glob"
       args[#args + 1] = "!" .. ex
     end
+  end
+
+  -- after every glob of the user: the later one wins in rg, so a glob like "*" would take .git back in
+  if cfg.exclude_git_dir then
+    args[#args + 1] = "--glob"
+    args[#args + 1] = "!.git"
   end
 
   -- "-e": without it a pattern that starts with "-" (a Lua comment, a flag) is
@@ -686,7 +688,11 @@ local function filtered_roots(roots, cfg)
     for _, ft in ipairs(cfg.file_types or {}) do
       vim.list_extend(args, { "--type", ft })
     end
-    local all = build_rg_args("", {}, cfg)
+    -- unlike in a search, the user's globs win here: they can take in a file that is named (a ".git" file)
+    if cfg.exclude_git_dir then
+      vim.list_extend(args, { "--glob", "!.git" })
+    end
+    local all = build_rg_args("", {}, vim.tbl_extend("force", cfg, { exclude_git_dir = false }))
     for i, arg in ipairs(all) do
       if arg == "--glob" then
         vim.list_extend(args, { arg, all[i + 1] })
