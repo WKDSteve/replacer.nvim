@@ -191,7 +191,10 @@ by its position: `--export=plan.patch` gives `plan-1.patch`, `plan-2.patch`, …
 A pair without matches writes none. Each plan is made against the files as they
 are, not on top of the pairs before it.
 
-History and presets are stored as JSON under `stdpath("data")/replacer/`.
+History and presets are stored as JSON under `stdpath("data")/replacer/`. A
+damaged file is backed up beside it (`.corrupt`, `.corrupt.2`, …) before it is
+written again. One that cannot be read or backed up stays as it is, and the
+save is reported as failed.
 
 ## Renaming files
 
