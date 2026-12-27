@@ -281,7 +281,8 @@ local function list_files(root, cfg, acc)
     local in_hidden_dir = cfg.hidden == false and ("/" .. name):find("/%.[^/]*/") ~= nil
     if typ == "file" and not in_git_dir and not in_hidden_dir then
       local full = root .. "/" .. name
-      if passes_filters(full, cfg, name) then
+      -- a binary file found in a folder is left out, as ripgrep does, safe_mode or not
+      if passes_filters(full, cfg, name) and not is_binary_file(full) then
         n = n + 1
         acc[n] = full
       end
