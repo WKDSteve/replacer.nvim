@@ -129,6 +129,17 @@ end
 --------------------------------------------------------------------------------
 
 ---@internal
+--- The export file of pair `i`: the number goes before the extension, which decides between diff and JSON
+--- ("plan.json" -> "plan-2.json").
+---@param path string
+---@param i integer
+---@return string
+local function numbered_export(path, i)
+  local stem, ext = path:match("^(.*[^/\\])(%.[^./\\]*)$")
+  return string.format("%s-%d%s", stem or path, i, ext or "")
+end
+
+---@internal
 --- Dispatch every pair as its own :Replace-equivalent request via `run_fun`
 --- (search + apply, or plan-only when `req_template.dry` is set). Each
 --- pair's own result is reported by the normal apply pipeline.
@@ -163,6 +174,10 @@ local function dispatch_all(pairs_list, scope, req_template, run_fun, source)
     ---@type RP_Request
     local req = vim.deepcopy(req_template)
     req.old, req.new, req.scope = pair.old, pair.new, scope
+    -- every pair writes its own plan: under one name only the last one would be left
+    if #pairs_list > 1 and req.export and req.export ~= "" then
+      req.export = numbered_export(req.export, i)
+    end
     -- Batch is inherently non-interactive (a picker per pair makes no
     -- sense); dispatch() ignores `all` entirely on the --dry/plan path
     -- anyway, so this is a no-op when req.dry is set.

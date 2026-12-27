@@ -182,6 +182,11 @@ array, auto-detected from a leading `[`.
 :ReplaceBatch clipboard cwd --dry     " from the clipboard, plan-only first
 ```
 
+With `--export=` and more than one pair, each pair writes its own file, numbered
+by its position: `--export=plan.patch` gives `plan-1.patch`, `plan-2.patch`, ….
+A pair without matches writes none. Each plan is made against the files as they
+are, not on top of the pairs before it.
+
 History and presets are stored as JSON under `stdpath("data")/replacer/`.
 
 ## Renaming files
