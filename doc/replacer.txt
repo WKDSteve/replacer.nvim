@@ -284,6 +284,11 @@ Keys other than <CR> and <M-a> are configurable via `keymaps` in setup(), see
         :ReplaceBatch clipboard cwd --dry
         :ReplaceBatch pairs.json .
 
+    With --export= and more than one pair, each pair writes its own file,
+    numbered by its position: --export=plan.patch gives plan-1.patch,
+    plan-2.patch, ... A pair without matches writes none. Each plan is made
+    against the files as they are, not on top of the pairs before it.
+
                                                             *:ReplaceFNames*
 :ReplaceFNames[!] {old} {new} [scope] [--dry]
     Rename every file/directory under [scope] whose basename contains

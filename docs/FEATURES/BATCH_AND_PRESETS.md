@@ -13,6 +13,9 @@ without a picker. With `confirm_all` on and no
 `--dry`, the whole batch is confirmed once up front, not once per pair; a
 "no" cancels the batch before anything is dispatched.
 
+`--export=` with more than one pair writes one plan per pair, numbered by
+position (`plan.json` gives `plan-1.json`, `plan-2.json`, …).
+
 - **Module:** `batch.lua` (`M.parse`, `M.run`, `M.register`)
 - **Usercmds:** `:ReplaceBatch[!] {source} [scope] [--flags]` (see
   [BINDINGS.md](../BINDINGS.md#user-commands))
