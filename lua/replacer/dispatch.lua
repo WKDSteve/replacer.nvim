@@ -109,9 +109,15 @@ end
 ---@param single_file boolean
 ---@param tally RP_DispatchTally
 ---@param finish fun(reason: string, files?: integer, spots?: integer)
+---@param gate { before?: fun() } # `before` runs once, right before the first apply of the run writes.
 ---@return fun(chosen: RP_Match[], replacement: string, write_changes: boolean, on_result?: fun(files: integer, spots: integer)): integer, integer
-local function make_applier(request, cfg, single_file, tally, finish)
+local function make_applier(request, cfg, single_file, tally, finish, gate)
   return function(chosen, replacement, write_changes, on_result)
+    local before = gate.before
+    if before then
+      gate.before = nil
+      before()
+    end
     -- Soft LSP integration: try an LSP-driven rename first for eligible
     -- (identifier-shaped) matches; only whatever falls back goes through
     -- the normal plain-text apply below. What the server's edit may have
@@ -229,6 +235,7 @@ end
 ---@field finish_applied fun()
 ---@field apply_func function # From `make_applier`.
 ---@field open_picker function # From `make_picker_opener`.
+---@field gate { before?: fun() } # The one `make_applier` was given.
 
 ---@internal
 --- ALL mode: optional checkpoint, then per-file confirm, confirm-all / wide-scope
@@ -238,7 +245,11 @@ local function apply_all(ctx)
   local request, cfg, items = ctx.request, ctx.cfg, ctx.items
   local finish, finish_applied, apply_func = ctx.finish, ctx.finish_applied, ctx.apply_func
 
-  require("replacer.checkpoint").before_apply(cfg, items)
+  -- the snapshot is taken when something is about to be written: a run answered with "no" or "Quit" must not
+  -- leave a checkpoint behind, it would be the one `:ReplaceUndo` takes
+  ctx.gate.before = function()
+    require("replacer.checkpoint").before_apply(cfg, items)
+  end
 
   local function applied(files, spots)
     common.notify_result(files, spots, cfg)
@@ -324,7 +335,9 @@ function M.dispatch(request, cfg, single_file, items, finish)
     finish(tally.spots > 0 and "applied" or "cancelled", tally.files, tally.spots)
   end
 
-  local apply_func = make_applier(request, cfg, single_file, tally, finish)
+  ---@type { before?: fun() }
+  local gate = {}
+  local apply_func = make_applier(request, cfg, single_file, tally, finish, gate)
   local open_picker = make_picker_opener(request, cfg, apply_func, finish, finish_applied)
 
   if request.all then
@@ -337,6 +350,7 @@ function M.dispatch(request, cfg, single_file, items, finish)
       finish_applied = finish_applied,
       apply_func = apply_func,
       open_picker = open_picker,
+      gate = gate,
     })
     return
   end
