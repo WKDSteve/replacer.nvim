@@ -10,7 +10,9 @@
 ---
 --- Pair format, auto-detected:
 ---   - line-oriented (default): one "old => new" per line; blank lines and
----     "#"-prefixed comments are ignored.
+---     "#"-prefixed comments are ignored. Leading and trailing blanks of a
+---     line are cut; "old => " (a blank after the arrow, nothing else) is an
+---     empty replacement. A replacement ending in blanks needs JSON.
 ---   - JSON: a `[{"old": "...", "new": "..."}, ...]` array, used when the
 ---     (trimmed) content starts with "[".
 ---
@@ -34,7 +36,8 @@ local M = {}
 ---@field new string
 
 ---@internal
---- Parse the line-oriented "old => new" format.
+--- Parse the line-oriented "old => new" format. "old =>" without a blank after
+--- the arrow is rejected: an empty replacement deletes, so it has to be written.
 ---@param content string
 ---@return RP_BatchPair[]|nil pairs, string|nil err
 local function parse_lines(content)
@@ -46,7 +49,17 @@ local function parse_lines(content)
     if trimmed ~= "" and trimmed:sub(1, 1) ~= "#" then
       local old, new = trimmed:match("^(.-)%s=>%s(.*)$")
       if not old then
-        return nil, string.format("batch line %d: expected 'old => new', got: %s", lnum, line)
+        -- the trim above takes the blank after the arrow away when nothing follows it
+        -- (the CR of a CRLF line end is not such a blank)
+        old, new = line:gsub("^%s+", ""):gsub("\r+$", ""):match("^(.-)%s=>%s+$"), ""
+      end
+      if not old then
+        return nil,
+          string.format(
+            "batch line %d: expected 'old => new' (empty replacement: a blank after =>), got: %s",
+            lnum,
+            line
+          )
       end
       out[#out + 1] = { old = old, new = new }
     end

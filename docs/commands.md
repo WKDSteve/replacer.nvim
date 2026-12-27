@@ -177,6 +177,10 @@ as a Vim regex, so `\1`–`\9` need a search that is one too: with
 comments and blank lines ignored), or a `[{"old":"…","new":"…"}, …]` JSON
 array, auto-detected from a leading `[`.
 
+Leading and trailing blanks of a line are cut. `old => ` with a blank after the
+arrow and nothing else deletes `old`; `old =>` without that blank is rejected,
+and so is the whole input. A replacement that ends in blanks needs JSON.
+
 ```vim
 :ReplaceBatch pairs.txt src/          " from a file
 :ReplaceBatch clipboard cwd --dry     " from the clipboard, plan-only first

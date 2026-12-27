@@ -279,6 +279,11 @@ Keys other than <CR> and <M-a> are configurable via `keymaps` in setup(), see
         JSON                   a [{"old":"...","new":"..."}, ...] array,
                                 used when the content starts with "["
 
+    In the line format, leading and trailing blanks of a line are cut.
+    "old => " with a blank after the arrow and nothing else deletes "old";
+    "old =>" without that blank is rejected, and so is the whole input. A
+    replacement that ends in blanks needs JSON.
+
     Examples:~
         :ReplaceBatch pairs.txt src/
         :ReplaceBatch clipboard cwd --dry
