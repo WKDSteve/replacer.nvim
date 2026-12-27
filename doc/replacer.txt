@@ -264,9 +264,10 @@ Keys other than <CR> and <M-a> are configurable via `keymaps` in setup(), see
     non-interactive — no picker), reusing the exact same pipeline (dry-run,
     filters, checkpoints, hooks, history, …) as a normal :Replace! would.
     The bang is implied/optional: batch always runs non-interactively.
-    With 'confirm_all' on and no --dry, the whole batch is confirmed ONCE
-    up front, not once per pair; declining cancels the batch before any
-    pair is dispatched.
+    With 'confirm_all' on, the whole batch is confirmed ONCE up front, not
+    once per pair; declining cancels the batch before any pair is
+    dispatched. With --dry, --export, --to-quickfix or --to-loclist nothing
+    is written, so nothing is asked.
 
     {source} is a file path, or one of:
         clipboard, +    the "+" register

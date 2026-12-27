@@ -73,6 +73,18 @@ end
 ---@field files integer # Files written by every apply of this run so far.
 ---@field spots integer # Spots written by every apply of this run so far.
 
+--- Whether the run of `request` only reports and leaves the searched files alone
+--- (--dry, --export, --to-quickfix, --to-loclist).
+---@param request RP_Request
+---@return boolean
+function M.writes_nothing(request)
+  return request.dry
+    or (request.export ~= nil and request.export ~= "")
+    or request.to_quickfix
+    or request.to_loclist
+    or false
+end
+
 ---@internal
 --- Name the matches `--lsp` left alone, with the files to look at.
 ---@param held RP_Match[]

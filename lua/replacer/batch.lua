@@ -214,7 +214,7 @@ local function dispatch_all(pairs_list, scope, req_template, run_fun, source)
 end
 
 --- Run every pair, sequentially dispatching one :Replace-equivalent request
---- per pair. A real (non-dry) run asks for confirmation ONCE for the whole
+--- per pair. A run that writes asks for confirmation ONCE for the whole
 --- batch instead of once per pair (UI-01) -- up to 40 stacked "Apply ALL?"
 --- floats, arriving in collection-completion order rather than file order,
 --- was the previous behavior.
@@ -245,9 +245,9 @@ function M.run(source, scope, req_template, run_fun)
   local resolve = require("replacer.asked").here()
   -- one place for all pairs: the search of a pair is asynchronous, and the window may be another by the next one
   req_template.resolved = resolve(scope_tok)
-  -- --dry never writes and dispatch() routes it to the plan-only path
-  -- before it would ever reach a confirm -- skip straight to dispatching.
-  if req_template.dry then
+  -- nothing is going to be written (--dry, --export, --to-quickfix, --to-loclist):
+  -- there is nothing to confirm -- skip straight to dispatching.
+  if require("replacer.dispatch").writes_nothing(req_template) then
     dispatch_all(pairs_list, scope, req_template, run_fun, source)
     return
   end

@@ -9,9 +9,10 @@ of file contents.
 `:ReplaceBatch[!] {source} [scope] [--flags]` runs multiple `{old → new}`
 pairs in one command, sourced from a file, the clipboard, or the quickfix
 list — one full `:Replace` dispatch per pair, each applied to all its matches
-without a picker. With `confirm_all` on and no
-`--dry`, the whole batch is confirmed once up front, not once per pair; a
-"no" cancels the batch before anything is dispatched.
+without a picker. With `confirm_all` on, the
+whole batch is confirmed once up front, not once per pair; a "no" cancels the
+batch before anything is dispatched. With `--dry`, `--export=`, `--to-quickfix`
+or `--to-loclist` nothing is written, so nothing is asked.
 
 `--export=` with more than one pair writes one plan per pair, numbered by
 position (`plan.json` gives `plan-1.json`, `plan-2.json`, …).
