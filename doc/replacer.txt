@@ -254,8 +254,9 @@ Keys other than <CR> and <M-a> are configurable via `keymaps` in setup(), see
 :ReplacePreset {name}
     Run a saved preset exactly as it was saved. <Tab> completes known
     preset names. Both commands persist to
-    stdpath("data")/replacer/{history,presets}.json. See
-    lua/replacer/presets.lua.
+    stdpath("data")/replacer/{history,presets}.json. A damaged file is backed
+    up beside it (.corrupt, .corrupt.2, ...) before it is written again; one
+    that cannot be read or backed up stays as it is, and the save fails.
 
                                                               *:ReplaceBatch*
 :ReplaceBatch[!] {source} [scope] [--flags]
