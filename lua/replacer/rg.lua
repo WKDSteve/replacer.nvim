@@ -325,7 +325,8 @@ end
 local function collect_ripgrep(old, roots, cfg)
   local args = build_rg_args(old, roots, cfg)
   if vim.system then
-    local obj = vim.system(args, spawn_env.apply({ text = true })):wait()
+    local argv = require("replacer.start_argv")(args)
+    local obj = vim.system(argv, spawn_env.apply({ text = true })):wait()
     local code = tolerate_partial_failure(exit_code(obj), obj and obj.stderr)
     if code ~= 0 and code ~= 1 then
       return {}, require("replacer.error").search_error("rg failed", obj and obj.stderr or nil)
@@ -378,7 +379,7 @@ local function collect_ripgrep_async(old, roots, cfg, on_done)
   end, progress_throttle_ms(), { trailing = false })
 
   local proc = vim.system(
-    args,
+    require("replacer.start_argv")(args),
     spawn_env.apply({
       text = true,
       stdout = function(_, data)
@@ -628,7 +629,7 @@ end
 ---@return string|nil why  # why rg could not say
 local function rg_type_matcher(cfg)
   local opts = spawn_env.apply({ text = true, timeout = TYPE_LIST_TIMEOUT_MS })
-  local obj = vim.system({ "rg", "--type-list" }, opts):wait()
+  local obj = vim.system(require("replacer.start_argv")({ "rg", "--type-list" }), opts):wait()
   if exit_code(obj) ~= 0 then
     return nil, why_failed(obj, "rg --type-list", TYPE_LIST_TIMEOUT_MS)
   end
@@ -700,7 +701,7 @@ local function filtered_roots(roots, cfg)
     end
     args[#args + 1] = dir
     local opts = spawn_env.apply({ text = true, timeout = LIST_TIMEOUT_MS })
-    local obj = vim.system(args, opts):wait()
+    local obj = vim.system(require("replacer.start_argv")(args), opts):wait()
     local code = exit_code(obj) -- a list cut short (time limit, signal) is a failure, not a shorter list
     -- 1: nothing in this folder passes. 2 with only unreadable paths (a broken link beside the file): the list holds
     local unreadable_only = code == 2
@@ -952,7 +953,7 @@ function M.collect_streaming(old, roots, cfg, on_batch, on_done)
   end
 
   local proc = vim.system(
-    args,
+    require("replacer.start_argv")(args),
     spawn_env.apply({
       text = true,
       stdout = function(_, data)

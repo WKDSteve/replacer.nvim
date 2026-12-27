@@ -22,7 +22,8 @@ local function get_version(cmd, args)
 
   local ok, result
   if vim.system then
-    local obj = vim.system(vim.list_extend({ cmd }, args), { text = true }):wait()
+    local argv = require("replacer.start_argv")(vim.list_extend({ cmd }, args))
+    local obj = vim.system(argv, { text = true }):wait()
     ok = obj.code == 0
     result = obj.stdout or ""
   else
@@ -215,7 +216,10 @@ local function check_ripgrep(health)
   pcall(function()
     if vim.system then
       local obj = vim
-        .system({ "rg", "--json", "-e", "test" }, { text = true, stdin = "test" })
+        .system(
+          require("replacer.start_argv")({ "rg", "--json", "-e", "test" }),
+          { text = true, stdin = "test" }
+        )
         :wait()
       test_ok = obj.code == 0 or obj.code == 1 -- 0 = match, 1 = no match (both OK)
       test_result = obj.stdout or ""
@@ -225,7 +229,8 @@ local function check_ripgrep(health)
       -- (`echo test | rg ... 2>&1`), which is not the same command under
       -- cmd.exe -- `echo test |` there feeds "test " with the space before the
       -- pipe included. vim.fn.system involves no shell at all.
-      test_result = vim.fn.system({ "rg", "--json", "-e", "test" }, "test")
+      test_result =
+        vim.fn.system(require("replacer.start_argv")({ "rg", "--json", "-e", "test" }), "test")
       test_ok = test_result:match('"type"') ~= nil
     end
   end)
