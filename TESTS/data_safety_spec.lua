@@ -240,6 +240,44 @@ do
   vim.lsp.get_clients, vim.lsp.get_active_clients = get_clients, get_active
 end
 
+-- a line that moved is not edited, even where it holds the same text at the same column
+do
+  local path = write_file("moved.txt", "foo disk\n")
+  local bufnr = vim.fn.bufadd(path)
+  vim.fn.bufload(bufnr)
+  vim.api.nvim_buf_set_lines(bufnr, 0, 0, false, { "foo unsaved" })
+  require("replacer.apply").apply_matches(
+    { match(path, 0, "foo", "foo disk") },
+    "foo",
+    "Z",
+    true,
+    config.options or {}
+  )
+  local got = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  check(
+    "apply: an unsaved line above keeps both lines as they are",
+    got[1] == "foo unsaved" and got[2] == "foo disk",
+    got
+  )
+  check("apply: and nothing was written", read_file(path) == "foo disk\n", read_file(path))
+  vim.api.nvim_buf_delete(bufnr, { force = true })
+end
+
+-- lines that are not UTF-8 have no columns we can trust
+if vim.fn.executable("rg") == 1 then
+  local path = write_file("latin1.txt", "foobar caf\233\nfoo plain\n")
+  local items = rg.collect(
+    "foo",
+    { path },
+    { literal = true, word_boundary = true, engine = "ripgrep" }
+  )
+  check(
+    "rg: a match inside a word of a latin1 line is not offered",
+    #items == 1 and items[1].lnum == 2,
+    items
+  )
+end
+
 vim.fn.delete(tmp, "rf")
 print(("%d passed, %d failed"):format(pass, fail))
 os.exit(fail == 0 and 0 or 1)

@@ -246,6 +246,14 @@ local function refresh_from_disk(bufnr)
 end
 
 ---@internal
+--- The part of a line that says whether it is still the line a match was found in.
+---@param line string
+---@return string
+local function line_key(line)
+  return (line:match("^[^\n]*"):gsub("\r$", ""))
+end
+
+---@internal
 --- Apply every match for one file, bottom-up, with guards. Extracted so the
 --- sync and chunked-async drivers below share exactly one implementation.
 ---@param path string
@@ -316,7 +324,9 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
     local s, e = it.col0, it.col0 + #old_text
     local seg = line:sub(s + 1, e)
 
-    if seg == old_text then
+    -- The text at the spot is not enough: with an unsaved line above, another line holds it here.
+    local moved = (it.line or "") ~= "" and line_key(found_line) ~= line_key(it.line)
+    if seg == old_text and not moved then
       local repl = effective_new_text(old_text, new_text, cfg, old, found_line, s)
       local ok_set = repl ~= nil
         and pcall(vim.api.nvim_buf_set_text, bufnr, row, s, row, e, vim.split(repl, "\r?\n"))

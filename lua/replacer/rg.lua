@@ -151,6 +151,9 @@ local function build_rg_args(old, roots, cfg)
   return args
 end
 
+---@type table<string, true> Files already named as holding lines that are not UTF-8, per search.
+local undecodable = {}
+
 ---@internal
 --- Parse one line of ripgrep `--json` stdout (a single event, no trailing
 --- newline) into the matches it produces, continuing id numbering from
@@ -175,6 +178,22 @@ local function parse_rg_json_line(line, old, cfg, id_start)
     local lnum = d.line_number or 0
     local text = (d.lines and d.lines.text) or ""
     local submatches = d.submatches
+
+    -- A line that is not UTF-8 comes as `bytes`: its columns are not the buffer's, and there is no
+    -- text to check them (or a word boundary) against. Nothing of it is replaced.
+    if path ~= "" and d.lines and d.lines.text == nil and d.lines.bytes ~= nil then
+      if not undecodable[path] then
+        undecodable[path] = true
+        vim.schedule(function()
+          notify.warn(
+            ("%s: matches in lines that are not UTF-8 are left out"):format(
+              vim.fn.fnamemodify(path, ":.")
+            )
+          )
+        end)
+      end
+      return matches, id
+    end
 
     if path ~= "" and lnum > 0 then
       local line_text = tostring(text):gsub("\r?\n$", "")
@@ -810,6 +829,7 @@ end
 ---@param cfg RP_RG_Config
 ---@return RP_Match[], RP_Error|nil
 function M.collect(old, roots, cfg)
+  undecodable = {}
   local filter_err
   roots, filter_err = filtered_roots(roots, cfg)
   if filter_err then
@@ -838,6 +858,7 @@ end
 ---@param on_done fun(items: RP_Match[]|nil, err: RP_Error|nil)
 ---@return nil
 function M.collect_async(old, roots, cfg, on_done)
+  undecodable = {}
   local filter_err
   roots, filter_err = filtered_roots(roots, cfg)
   if filter_err then
@@ -878,6 +899,7 @@ end
 ---@param on_done fun(items: RP_Match[]|nil, err: RP_Error|nil)
 ---@return nil
 function M.collect_streaming(old, roots, cfg, on_batch, on_done)
+  undecodable = {}
   local filter_err
   roots, filter_err = filtered_roots(roots, cfg)
   if filter_err then
