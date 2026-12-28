@@ -229,11 +229,12 @@ Keys other than <CR> and <M-a> are configurable via `keymaps` in setup(), see
     one candidate directory. The bang form is shorthand for --all.
 
                                                                *:ReplaceUndo*
-:ReplaceUndo [id]
+:ReplaceUndo[!] [id]
     Restore every file from a --checkpoint snapshot: a byte-exact write
     back to disk, plus a reload of any currently loaded buffer for that
     path. Uses the most recent checkpoint when [id] is omitted; <Tab>
-    completes known ids. See |replacer-checkpoint|.
+    completes known ids. A file changed since the replace is left alone and
+    named; with [!] it is overwritten too. See |replacer-checkpoint|.
 
                                                              *:ReplaceHistory*
 :ReplaceHistory

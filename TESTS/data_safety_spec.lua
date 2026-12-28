@@ -87,6 +87,30 @@ do
   vim.cmd("silent bwipeout!")
 end
 
+-- :ReplaceUndo leaves a file alone that was changed after the replace
+do
+  local checkpoint = require("replacer.checkpoint")
+  local cfg = config.resolve({ checkpoint = true })
+  local path = write_file("later.txt", "old\n")
+  local items = { match(path, 0, "old", "old") }
+  checkpoint.before_apply(cfg, items)
+  require("replacer.apply").apply_matches(items, "old", "new", true, cfg)
+  write_file("later.txt", "new\nwork done afterwards\n")
+  local restored, _, kept = checkpoint.undo()
+  check("undo: a later change is kept", restored == 0 and #kept == 1, { restored, kept })
+  check(
+    "undo: and its bytes stay",
+    read_file(path) == "new\nwork done afterwards\n",
+    read_file(path)
+  )
+  check("undo: force restores it", checkpoint.undo(nil, true) == 1 and read_file(path) == "old\n")
+  write_file("later.txt", "new\n")
+  check(
+    "undo: an untouched result is restored",
+    checkpoint.undo() == 1 and read_file(path) == "old\n"
+  )
+end
+
 -- the buffer of a file is found by the file, not by a pattern or by one spelling of its path
 do
   local exact = require("replacer.util.buffer").exact

@@ -76,6 +76,27 @@ local function read_current(path)
   return content
 end
 
+---@internal
+--- The checkpoint the running apply belongs to: its folder, the snapshot name of every file, and the matches it
+--- was made for. Matching on the match tables keeps a later run without a checkpoint from claiming it.
+---@type { dir: string, snapshots: table<string, string>, matches: table<RP_Match, boolean> }|nil
+local pending
+
+--- Keep what the apply has just written, so that :ReplaceUndo can tell a later change from its own.
+---@param path string
+---@param matches RP_Match[]  # the matches applied to `path`
+---@return nil
+function M.wrote(path, matches)
+  if not pending or not pending.matches[matches[1]] then
+    return
+  end
+  local name = pending.snapshots[path]
+  local content = name and read_current(path)
+  if content and not write_exact(pending.dir .. "/" .. name .. ".after", content) then
+    vim.fn.delete(pending.dir .. "/" .. name .. ".after")
+  end
+end
+
 --------------------------------------------------------------------------------
 -- Create
 --------------------------------------------------------------------------------
@@ -136,6 +157,15 @@ function M.create(items)
     return nil
   end
 
+  local snapshots, matches = {}, {}
+  for _, entry in ipairs(manifest) do
+    snapshots[entry.path] = entry.snapshot
+  end
+  for _, it in ipairs(items) do
+    matches[it] = true
+  end
+  pending = { dir = dir, snapshots = snapshots, matches = matches }
+
   return id
 end
 
@@ -181,10 +211,12 @@ end
 
 --- Restore every file in checkpoint `id` (or the most recent one when nil)
 --- from its snapshot: a byte-exact write to disk, plus a reload of any
---- currently loaded buffer for that path.
+--- currently loaded buffer for that path. A file that no longer holds what the apply wrote (changed since, on
+--- disk or in an unsaved buffer) is left alone unless `force`.
 ---@param id string|nil
----@return integer restored, string|nil err
-function M.undo(id)
+---@param force boolean|nil
+---@return integer restored, string|nil err, string[]|nil kept  # kept: files left alone
+function M.undo(id, force)
   if not id then
     id = M.list()[1]
     if not id then
@@ -202,7 +234,7 @@ function M.undo(id)
     return 0, "checkpoint '" .. id .. "' manifest is corrupt"
   end
 
-  local restored = 0
+  local restored, kept = 0, {}
   for _, entry in ipairs(manifest) do
     -- SEC-33: this manifest is a persisted snapshot, not a value this run
     -- just produced -- validate before trusting it, same as any other
@@ -228,6 +260,16 @@ function M.undo(id)
     if ok_snap and fh then
       local content = fh:read("*a") or ""
       fh:close()
+      local after_fh = not force and io.open(dir .. "/" .. entry.snapshot .. ".after", "rb")
+      if after_fh then
+        local after = after_fh:read("*a")
+        after_fh:close()
+        local current = read_current(entry.path)
+        if current and current ~= after and current ~= content then
+          kept[#kept + 1] = entry.path
+          goto continue
+        end
+      end
       if write_exact(entry.path, content) then
         restored = restored + 1
         local bufnr = bufnr_exact(entry.path)
@@ -243,20 +285,20 @@ function M.undo(id)
     ::continue::
   end
 
-  return restored, nil
+  return restored, nil, kept
 end
 
 --------------------------------------------------------------------------------
 -- :ReplaceUndo
 --------------------------------------------------------------------------------
 
---- Register :ReplaceUndo [id].
+--- Register :ReplaceUndo[!] [id].
 ---@return nil
 function M.register()
   local usercmd = require("lib.nvim.bindings.usercmd")
   usercmd.create("ReplaceUndo", function(opts)
     local id = (type(opts.args) == "string" and opts.args ~= "") and opts.args or nil
-    local restored, err = M.undo(id)
+    local restored, err, kept = M.undo(id, opts.bang)
     if err then
       notify.error("ReplaceUndo: " .. err)
       return
@@ -268,12 +310,22 @@ function M.register()
         id and (" '" .. id .. "'") or " (most recent)"
       )
     )
+    if kept and #kept > 0 then
+      notify.warn(
+        string.format(
+          "left %d file(s) changed since the replace alone (:ReplaceUndo! overwrites them): %s",
+          #kept,
+          table.concat(kept, ", ")
+        )
+      )
+    end
   end, {
+    bang = true,
     nargs = "?",
     complete = function()
       return M.list()
     end,
-    desc = "Restore files from a replacer checkpoint: :ReplaceUndo [id]",
+    desc = "Restore files from a replacer checkpoint: :ReplaceUndo[!] [id]",
   })
 end
 

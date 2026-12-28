@@ -225,7 +225,7 @@ Of the flags of `:Replace` it acts on `--dry`, `--all`, `--hidden` and
 
 | Command | |
 | --- | --- |
-| `:ReplaceUndo [id]` | Restore files from a `--checkpoint` snapshot. Most recent when `[id]` is omitted; `<Tab>` completes existing ids |
+| `:ReplaceUndo[!] [id]` | Restore files from a `--checkpoint` snapshot. Most recent when `[id]` is omitted; `<Tab>` completes existing ids. A file changed since the replace is left alone unless `!` |
 
 `--checkpoint` snapshots every file that `:Replace!`, the picker's apply-all or an apply of several marked entries is
 about to touch

@@ -390,6 +390,7 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
         cfg
       )
       if ok_write then
+        require("replacer.checkpoint").wrote(path, list)
         return 1, file_spots, skipped, nil
       end
       return 0,
