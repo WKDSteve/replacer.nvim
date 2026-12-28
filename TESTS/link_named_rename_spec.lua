@@ -64,14 +64,18 @@ local function open(tails)
   for i, tail in ipairs(tails) do
     bufs[i] = vim.fn.bufadd(root .. tail)
     vim.bo[bufs[i]].buflisted = true
+    -- Neovim 0.13 raises E812 when it reads a file by a name that leads elsewhere by now: the buffer is loaded before
+    -- the link is there, and gets the text of the file below.
+    vim.fn.bufload(bufs[i])
   end
   local made, why = uv.fs_symlink(real, link, { dir = true, junction = true })
   if not made then
     print("n/a  this system lets the account make no link to a folder: " .. tostring(why))
     return nil
   end
-  for _, buf in ipairs(bufs) do
-    vim.fn.bufload(buf)
+  for i, buf in ipairs(bufs) do
+    api.nvim_buf_set_lines(buf, 0, -1, false, vim.fn.readfile(root .. tails[i]))
+    vim.bo[buf].modified = false
   end
   return bufs
 end
