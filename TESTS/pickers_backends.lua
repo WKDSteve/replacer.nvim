@@ -494,8 +494,9 @@ do
   local items = { item1, item2 }
 
   local applied = {}
-  local function apply_func(chosen)
+  local function apply_func(chosen, _, _, on_result)
     applied[#applied + 1] = chosen
+    on_result(1, #chosen)
   end
 
   telescopep.run(items, "new", { keymaps = {}, write_changes = true, _old_len = 4 }, apply_func)
