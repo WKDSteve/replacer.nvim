@@ -818,6 +818,26 @@ do
   settle()
   check("fzf session: the reopened picker closes -> on_close fires once", closes == 1, closes)
 
+  -- the apply asked something and was told no: the session is over, and says why
+  local told
+  fzfp.run("foo", items, "bar", cfg, slow_apply, {
+    on_close = function(cancelled)
+      told = cancelled
+    end,
+  })
+  c = fzf_calls[#fzf_calls]
+  n_before = #fzf_calls
+  c.opts.winopts.on_close()
+  c.opts.actions["ctrl-r"].fn({ c.source[1] })
+  c.opts.actions["default"]({ c.source[1] })
+  pending[#pending](0, 0, true)
+  settle()
+  check(
+    "fzf session: reopen, cancelled -> no second picker, on_close hears of it",
+    told == true and #fzf_calls == n_before,
+    { told, #fzf_calls - n_before }
+  )
+
   -- apply_all behind a confirm that is answered No
   closes = 0
   answer_with = false
@@ -981,6 +1001,24 @@ do
   p.__maps["<Esc>"]["n"](p.__buf)
   settle()
   check("telescope session: the reopened picker closes -> on_close fires once", closes == 1, closes)
+
+  -- the apply asked something and was told no: the session is over, and says why
+  local told
+  telescopep.run(items, "y", cfg, slow_apply, {
+    on_close = function(cancelled)
+      told = cancelled
+    end,
+  })
+  p = picker_calls[#picker_calls]
+  n_before = #picker_calls
+  p.__maps["<C-r>"]["i"]()
+  pending[#pending](0, 0, true)
+  settle()
+  check(
+    "telescope session: reopen, cancelled -> no second picker, on_close hears of it",
+    told == true and #picker_calls == n_before,
+    { told, #picker_calls - n_before }
+  )
 end
 
 --------------------------------------------------------------------------------

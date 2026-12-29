@@ -302,7 +302,10 @@ do
 end
 do
   local p = project()
+  local open = load(p.b)
   vim.fn.setfperm(p.b, "r--r--r--")
+  vim.cmd("checktime " .. open)
+  vim.bo[open].readonly = false -- the buffer does not tell
   if vim.fn.filewritable(p.b) == 1 then
     print("n/a   this user may write everything: no file that cannot be written")
   else
@@ -310,11 +313,7 @@ do
     rename(p, answer(p))
     check("not writable: the question names it", asked("1 left out", "b.txt"), questions)
     check("not writable: the rest is renamed", texts(p) == "x x - x", texts(p))
-    local bufnr = vim.fn.bufnr(p.b)
-    check(
-      "not writable: its buffer is not changed either",
-      bufnr == -1 or not vim.api.nvim_buf_is_loaded(bufnr) or not vim.bo[bufnr].modified
-    )
+    check("not writable: its buffer is not changed either", not vim.bo[vim.fn.bufnr(p.b)].modified)
   end
   vim.fn.setfperm(p.b, "rw-r--r--")
 end
@@ -343,7 +342,13 @@ do
   vim.fn.bufadd(p.c) -- known, not loaded
   local was = state()
   reply = no
-  local spots = rename(p, answer(p))
+  local scratch
+  local spots = rename(p, function()
+    scratch = scratch or vim.api.nvim_create_buf(false, true) -- of somebody else, while the server works
+    return answer(p)
+  end)
+  check("no: a buffer that is not of this run stays", vim.api.nvim_buf_is_valid(scratch))
+  pcall(vim.api.nvim_buf_delete, scratch, { force = true })
   check("no: asked about the unsaved changes", asked("1 with unsaved changes", "b.txt"), questions)
   check(
     "no: disk, buffers, undo history and checkpoints are as before",
@@ -447,6 +452,45 @@ do
   )
 end
 
+do
+  -- the server renames a file the user is working in, and nobody can be asked
+  local p = project()
+  write(p.old, "foo = 1\n")
+  type_in(p.old)
+  local result = answer(p, {
+    kind = "rename",
+    oldUri = lsp_uri.from_fname(p.old),
+    newUri = lsp_uri.from_fname(p.new),
+    annotationId = "ask",
+  })
+  rename(p, result, { cfg = { confirm_all = false } })
+  check(
+    "to confirm, nobody asked: unsaved changes in the file it is about are not written",
+    read(p.old) == "foo = 1\n" and texts(p) == "x x x x" and vim.bo[vim.fn.bufnr(p.old)].modified,
+    read(p.old)
+  )
+  -- one that a hook refuses is left out, whatever the answer is
+  p = project()
+  write(p.old, "kept\n")
+  result = answer(p, {
+    kind = "rename",
+    oldUri = lsp_uri.from_fname(p.old),
+    newUri = lsp_uri.from_fname(p.new),
+    annotationId = "ask",
+  })
+  reply = yes
+  rename(p, result, { cfg = { hooks = veto("old.txt") } })
+  check(
+    "to confirm, but refused: only named as left out",
+    asked("1 left out", "old.txt") and not asked("wants confirmed") and read(p.old) == "kept\n",
+    questions
+  )
+  table.remove(result.documentChanges, 1)
+  result.documentChanges = { result.documentChanges[#result.documentChanges] }
+  rename(p, result, { items = {}, cfg = { hooks = veto("old.txt") } })
+  check("to confirm, but refused, and nothing else: no question", #questions == 0, questions)
+end
+
 -- the files are looked at again after the answer
 do
   local p = project()
@@ -480,20 +524,16 @@ do
   check("undo leaves the run before it alone", texts(older) == "x x x x", texts(older))
   local count = #checkpoint.list()
   p = project()
-  rename(
-    p,
-    answer(p),
-    {
-      cfg = {
-        confirm_all = false,
-        hooks = {
-          before_apply = function()
-            return false
-          end,
-        },
+  rename(p, answer(p), {
+    cfg = {
+      confirm_all = false,
+      hooks = {
+        before_apply = function()
+          return false
+        end,
       },
-    }
-  )
+    },
+  })
   check("a run that may change nothing makes none", #checkpoint.list() == count)
   local create = checkpoint.create
   checkpoint.create = function() end

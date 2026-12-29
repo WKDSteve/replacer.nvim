@@ -643,6 +643,7 @@ end
 ---@field confirm boolean     # the server wants the user to be asked
 ---@field allowed boolean|nil # and that is settled: without it, one to be confirmed is left out
 ---@field keys string[]
+---@field files RP_LspFile[]  # those that are there already
 
 --- What a server wants to change. Nothing has been changed yet.
 ---@class RP_LspJob
@@ -650,7 +651,7 @@ end
 ---@field operations RP_LspOperation[]
 ---@field unreadable RP_Match[] # a server answered for these, but not with an edit: they are replaced as text
 ---@field opened fun(): fun() # call it now to get what closes the buffers opened for the job so far
----@field finish fun(refused: table<string, boolean>, applied?: fun(files: RP_LspFile[], broken: boolean, operated: { path: string }[])): RP_Match[], RP_Match[], RP_Match[]
+---@field finish fun(refused: table<string, boolean>, applied?: fun(broken: boolean, operated: { path: string }[])): RP_Match[], RP_Match[], RP_Match[]
 
 ---@internal
 --- Notes which buffers there are. The function it returns, called later, notes those that came since, and returns what
@@ -672,6 +673,8 @@ local function opened_since()
       for _, bufnr in ipairs(new) do
         if
           vim.api.nvim_buf_is_valid(bufnr)
+          and vim.bo[bufnr].buftype == ""
+          and vim.api.nvim_buf_get_name(bufnr) ~= ""
           and not vim.bo[bufnr].modified
           and #vim.fn.win_findbuf(bufnr) == 0
           and (before[bufnr] or not vim.bo[bufnr].buflisted)
@@ -867,13 +870,7 @@ function M.prepare(items, new_text, timeout_ms)
     end
 
     if applied and #files + #operated > 0 then
-      applied(
-        vim.tbl_filter(function(file)
-          return not refused[file.key]
-        end, files),
-        broken,
-        operated
-      )
+      applied(broken, operated)
     end
 
     -- files an answer was about without naming them: every match in them is in doubt
