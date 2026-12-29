@@ -82,15 +82,33 @@ end
 ---@type { dir: string, manifest: table[], snapshots: table<string, string>, matches: table<RP_Match, boolean> }|nil
 local pending
 
+---@internal
+--- The snapshot of `path` in the checkpoint the running apply belongs to.
+---@param path string
+---@param matches RP_Match[]
+---@return string|nil
+local function snapshot_of(path, matches)
+  return pending and pending.matches[matches[1]] and pending.snapshots[path] or nil
+end
+
+--- The apply has changed `path`, on disk or in its buffer. A file this is not said of was skipped, and :ReplaceUndo
+--- has nothing to take back in it.
+---@param path string
+---@param matches RP_Match[]  # the matches applied to `path`
+---@return nil
+function M.touched(path, matches)
+  local name = snapshot_of(path, matches)
+  if name then
+    write_exact(pending.dir .. "/" .. name .. ".touched", "")
+  end
+end
+
 --- Keep what the apply has just written, so that :ReplaceUndo can tell a later change from its own.
 ---@param path string
 ---@param matches RP_Match[]  # the matches applied to `path`
 ---@return nil
 function M.wrote(path, matches)
-  if not pending or not pending.matches[matches[1]] then
-    return
-  end
-  local name = pending.snapshots[path]
+  local name = snapshot_of(path, matches)
   local content = name and read_current(path)
   if content and not write_exact(pending.dir .. "/" .. name .. ".after", content) then
     vim.fn.delete(pending.dir .. "/" .. name .. ".after")
@@ -105,8 +123,9 @@ end
 --- checkpoint id (a timestamp-based directory name) on success, nil on
 --- failure or when `items` touches no files.
 ---@param items RP_Match[]
+---@param tracked boolean|nil  # the caller says which files it changes (`M.touched`)
 ---@return string|nil id
-function M.create(items)
+function M.create(items, tracked)
   local paths, seen = {}, {}
   for _, it in ipairs(items) do
     if not seen[it.path] then
@@ -140,7 +159,7 @@ function M.create(items)
         vim.fn.delete(dir, "rf")
         return nil
       end
-      manifest[#manifest + 1] = { path = path, snapshot = snap_name }
+      manifest[#manifest + 1] = { path = path, snapshot = snap_name, tracked = tracked }
     end
   end
   -- without a manifest the folder is nothing :ReplaceUndo could restore, but as the most
@@ -191,7 +210,8 @@ function M.add_files(matches, files)
       local name = tostring(#manifest + #missing + 1)
       local content = read_current(file.path)
       if content and write_exact(pending.dir .. "/" .. name, content) then
-        manifest[#manifest + 1] = { path = file.path, snapshot = name }
+        manifest[#manifest + 1] =
+          { path = file.path, snapshot = name, tracked = pending.manifest[1].tracked }
         known[key] = name
       else
         missing[#missing + 1] = file.path
@@ -244,7 +264,7 @@ function M.before_apply(cfg, items)
   if not cfg.checkpoint then
     return
   end
-  local ok, id = pcall(M.create, items)
+  local ok, id = pcall(M.create, items, true)
   if ok and id then
     notify.info(string.format("checkpoint '%s' created — :ReplaceUndo to revert", id))
   else
@@ -274,7 +294,7 @@ end
 --- Restore every file in checkpoint `id` (or the most recent one when nil)
 --- from its snapshot: a byte-exact write to disk, plus a reload of any
 --- currently loaded buffer for that path. A file that no longer holds what the apply wrote (changed since, on
---- disk or in an unsaved buffer) is left alone unless `force`.
+--- disk or in an unsaved buffer) is left alone unless `force`; so is one the apply skipped that changed since.
 ---@param id string|nil
 ---@param force boolean|nil
 ---@return integer restored, string|nil err, string[]|nil kept  # kept: files left alone
@@ -322,14 +342,23 @@ function M.undo(id, force)
     if ok_snap and fh then
       local content = fh:read("*a") or ""
       fh:close()
-      local after_fh = not force and io.open(dir .. "/" .. entry.snapshot .. ".after", "rb")
+      local own = dir .. "/" .. entry.snapshot
+      local after_fh = not force and io.open(own .. ".after", "rb")
+      local after, skipped
       if after_fh then
-        local after = after_fh:read("*a")
+        after = after_fh:read("*a")
         after_fh:close()
+      elseif not force and entry.tracked and vim.fn.filereadable(own .. ".touched") == 0 then
+        after, skipped = content, true
+      end
+      if after then
         local current = read_current(entry.path)
         if current and current ~= after and current ~= content then
           kept[#kept + 1] = entry.path
           goto continue
+        end
+        if current and skipped then
+          goto continue -- nothing to take back, and unsaved changes in it are not ours to write
         end
       end
       if write_exact(entry.path, content) then
