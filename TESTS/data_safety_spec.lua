@@ -111,6 +111,61 @@ do
   )
 end
 
+-- a file of the checkpoint that the replace skipped: nothing in it is there to be undone
+do
+  local checkpoint = require("replacer.checkpoint")
+  local cfg = config.resolve({
+    checkpoint = true,
+    hooks = {
+      before_apply = function(ctx)
+        return ctx.path:find("vetoed", 1, true) == nil
+      end,
+    },
+  })
+  local function run(write_changes)
+    local done, vetoed = write_file("done.txt", "old\n"), write_file("vetoed.txt", "old\n")
+    vim.cmd("silent! checktime")
+    local items = { match(done, 0, "old", "old"), match(vetoed, 0, "old", "old") }
+    checkpoint.before_apply(cfg, items)
+    require("replacer.apply").apply_matches(items, "old", "new", write_changes, cfg)
+    return done, vetoed
+  end
+
+  local done, vetoed = run(true)
+  write_file("vetoed.txt", "work done afterwards\n")
+  local restored, _, kept = checkpoint.undo()
+  check(
+    "undo: later work in a skipped file is kept and named",
+    restored == 1 and #kept == 1 and read_file(vetoed) == "work done afterwards\n",
+    { restored, kept, read_file(vetoed) }
+  )
+  check("undo: the replaced file beside it is restored", read_file(done) == "old\n")
+  check(
+    "undo: force restores the skipped one, too",
+    checkpoint.undo(nil, true) == 2 and read_file(vetoed) == "old\n"
+  )
+
+  local bufnr = vim.fn.bufadd(tmp .. "/vetoed.txt")
+  vim.fn.bufload(bufnr)
+  vim.api.nvim_buf_set_lines(bufnr, 1, 1, false, { "unsaved" })
+  run(true)
+  restored = checkpoint.undo()
+  check(
+    "undo: unsaved changes in a skipped file are not written",
+    restored == 1 and read_file(vetoed) == "old\n" and vim.bo[bufnr].modified,
+    { restored, read_file(vetoed) }
+  )
+  vim.api.nvim_buf_delete(bufnr, { force = true })
+
+  done = run(false)
+  vim.api.nvim_buf_call(vim.fn.bufadd(done), function()
+    vim.cmd("silent write")
+  end)
+  check("undo: a replace saved by hand is taken back", read_file(done) == "new\n")
+  checkpoint.undo()
+  check("undo: ... and only that", read_file(done) == "old\n", read_file(done))
+end
+
 -- the buffer of a file is found by the file, not by a pattern or by one spelling of its path
 do
   local exact = require("replacer.util.buffer").exact

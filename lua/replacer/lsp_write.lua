@@ -91,6 +91,7 @@ function M.around(cfg, write_changes, chosen)
       local unsaved, beyond = {}, {}
       for _, file in ipairs(files) do
         if vim.api.nvim_buf_is_valid(file.bufnr) and vim.bo[file.bufnr].modified then
+          checkpoint.touched(file.path, chosen)
           if not broken then
             hooks.run("after_apply", { path = file.path, spots = file.spots, skipped = 0 }, cfg)
           end

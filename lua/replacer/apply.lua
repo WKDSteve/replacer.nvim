@@ -402,6 +402,7 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
   -- Write or count modified files. Without a spot replaced here, a modified buffer
   -- holds nothing but the user's own unsaved edits: they are not ours to write.
   if file_spots > 0 and vim.bo[bufnr].modified then
+    require("replacer.checkpoint").touched(path, list)
     if write_changes then
       local err = M.write_buffer(path, bufnr, cfg)
       if err then
