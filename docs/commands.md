@@ -232,8 +232,13 @@ about to touch
 (byte-exact, buffer content preferred over disk; a single entry taken in the picker makes none, unless `--lsp` is on) into
 `stdpath("data")/replacer/checkpoints/<id>/`. It is a plain file snapshot,
 not a git stash, so it never touches unrelated uncommitted work.
-With `--lsp` a snapshot is always made, whatever `checkpoint` says. Old ones are never deleted: remove folders you no
-longer need yourself.
+With `--lsp` a snapshot is always made, whatever `checkpoint` says.
+
+The newest 50 are kept (`checkpoint_max_entries`; `0` or `false` for no limit). **When a new one is complete, the oldest
+beyond that are deleted for good**, `:ReplaceUndo <id>` then says "not found". One made less than two hours ago is never
+deleted, since another Neovim may still be writing to it: after many replaces in a row there can be more for a while.
+Anything in the folder that replacer did not make is left alone and not counted. `:checkhealth replacer` shows how many
+there are.
 
 `--type`, `--glob` and `--exclude` also hold for a file that is named as the scope, although ripgrep itself would search
 it.

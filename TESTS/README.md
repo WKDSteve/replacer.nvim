@@ -76,6 +76,9 @@ See `.github/workflows/ci.yml` for the CI call.
 - `lsp_rename_ask_spec.lua` — the one question before a rename that would do
   more or less than was asked for, what a "no" leaves as it was, what happens
   where nobody can be asked, and the checkpoint of the run.
+- `checkpoint_limit_spec.lua` — which checkpoints are deleted beyond
+  `checkpoint_max_entries` and, above all, what is not: the new one, the one of
+  the running apply, young ones, links, and whatever replacer did not make.
 - `asked_linked_path_spec.lua` — a path through a linked folder is the file of
   its buffer: `:ReplaceHistory`, `:ReplaceBatch` and `:Surround` replace
   nothing when that buffer was closed or changed before the answer.

@@ -252,6 +252,141 @@ function M.same_run(chosen, matches)
 end
 
 --------------------------------------------------------------------------------
+-- Limit
+--------------------------------------------------------------------------------
+
+--- `os.date` below, then the microseconds: what `M.create` names a checkpoint.
+local ID = "^(%d%d%d%d)([01]%d)([0-3]%d)%-([0-2]%d)([0-5]%d)([0-6]%d)%-%d%d%d%d%d%d$"
+
+--- A checkpoint younger than this (seconds) is never deleted: another Neovim may still be writing to it. More than an
+--- hour, because the id is local time, which an end of summer time sets back by one.
+local MIN_AGE = 2 * 60 * 60
+
+---@internal
+--- What `path` itself is; a link is a link, not what it leads to.
+---@param path string
+---@return string|nil
+local function kind_of(path)
+  local stat = (vim.uv or vim.loop).fs_lstat(path)
+  return stat and stat.type
+end
+
+---@internal
+--- The ids of the checkpoints made here, oldest first. Whatever else lies in the folder is not among them.
+---@return string[]
+local function own_ids()
+  local dir, ids = checkpoints_dir(), {}
+  for _, name in ipairs(M.list()) do
+    if
+      name:find(ID)
+      and kind_of(dir .. "/" .. name) == "directory"
+      and kind_of(dir .. "/" .. name .. "/manifest.json") == "file"
+    then
+      ids[#ids + 1] = name
+    end
+  end
+  table.sort(ids)
+  return ids
+end
+
+---@internal
+--- Whether the checkpoint is old enough to be deleted, by its id. One from the future is not.
+---@param id string
+---@return boolean
+local function is_old(id)
+  local year, month, day, hour, min, sec = id:match(ID)
+  local ok, made = pcall(os.time, {
+    year = tonumber(year) --[[@as integer]],
+    month = tonumber(month) --[[@as integer]],
+    day = tonumber(day) --[[@as integer]],
+    hour = tonumber(hour),
+    min = tonumber(min),
+    sec = tonumber(sec),
+  })
+  return ok and type(made) == "number" and os.time() - made > MIN_AGE
+end
+
+---@internal
+--- Delete one checkpoint, file by file: only what this module writes, never through a link.
+---@param id string
+---@return boolean|nil gone  # nil: something else lies in it, so it was not touched
+local function remove(id)
+  local uv = vim.uv or vim.loop
+  local dir = checkpoints_dir() .. "/" .. id
+  local names = {}
+  for name in vim.fs.dir(dir) do
+    local ours = name:find("^%d+$") or name:find("^%d+%.touched$") or name:find("^%d+%.after$")
+    if name ~= "manifest.json" then
+      if not ours or kind_of(dir .. "/" .. name) ~= "file" then
+        return nil
+      end
+      names[#names + 1] = name
+    end
+  end
+  -- first, so that a checkpoint that is only half there is none :ReplaceUndo would restore
+  uv.fs_unlink(dir .. "/manifest.json")
+  if kind_of(dir .. "/manifest.json") then
+    return false
+  end
+  for _, name in ipairs(names) do
+    uv.fs_unlink(dir .. "/" .. name)
+  end
+  uv.fs_rmdir(dir)
+  return kind_of(dir) == nil -- another Neovim may have been faster
+end
+
+local failure_said = false
+
+---@internal
+--- Delete the oldest checkpoints beyond the limit, for good. To be called when a new one is complete.
+---@param limit integer
+---@return nil
+local function prune(limit)
+  if limit < 1 then
+    return
+  end
+  local ids = own_ids()
+  local excess, removed, failed = #ids - limit, 0, nil
+  for _, id in ipairs(ids) do
+    if excess <= 0 or not is_old(id) then
+      break -- those behind it are younger still
+    end
+    if not (pending and vim.fs.basename(pending.dir) == id) then
+      local ok, gone = pcall(remove, id)
+      if ok and gone then
+        removed = removed + 1
+      elseif not ok or gone == false then
+        failed = failed or id
+      end
+      -- one that failed is not made up for by a younger one, one that is not ours does not count
+      excess = excess - 1
+    end
+  end
+  if removed > 1 then -- one for one is what the limit is for
+    notify.info(
+      ("%d old checkpoints deleted, the limit is %d (checkpoint_max_entries)"):format(removed, limit)
+    )
+  end
+  if failed and not failure_said then
+    failure_said = true
+    notify.warn("could not delete the old checkpoint '" .. failed .. "'")
+  end
+end
+
+---@internal
+---@return integer  # 0: no limit
+local function limit_of_config()
+  local limit = require("replacer.config").get().checkpoint_max_entries
+  return type(limit) == "number" and limit or 0
+end
+
+--- How many checkpoints there are, and how many are kept.
+---@return integer count, integer limit  # 0: no limit
+function M.usage()
+  return #own_ids(), limit_of_config()
+end
+
+--------------------------------------------------------------------------------
 -- List / Undo
 --------------------------------------------------------------------------------
 
@@ -274,6 +409,10 @@ function M.before_rename(items)
   local ok, id = pcall(M.create, items, true)
   if ok and id then
     notify.info(string.format("checkpoint '%s' created — :ReplaceUndo to revert", id))
+    -- the apply goes on whatever comes of this
+    pcall(function()
+      prune(limit_of_config())
+    end)
   else
     notify.warn("failed to create a checkpoint — proceeding without one")
   end

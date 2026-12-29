@@ -367,6 +367,10 @@ local function check_config(health)
 
   health.info(string.format("write_changes: %s", tostring(cfg.write_changes)))
   health.info(string.format("confirm_all: %s", tostring(cfg.confirm_all)))
+  local count, limit = require("replacer.checkpoint").usage()
+  health.info(
+    string.format("Checkpoints: %d, limit: %s", count, limit > 0 and tostring(limit) or "none")
+  )
   health.info(string.format("literal mode: %s", tostring(cfg.literal)))
 
   local filters = {}

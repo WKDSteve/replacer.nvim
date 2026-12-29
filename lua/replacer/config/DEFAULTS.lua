@@ -49,6 +49,9 @@ return {
   -- ALL-mode: snapshot every about-to-be-touched file before applying, so
   -- :ReplaceUndo can restore them. With lsp = true always on. See lua/replacer/checkpoint.lua.
   checkpoint = false,
+  -- How many checkpoints are kept. A new one deletes the oldest beyond this, for
+  -- good. 0 or false: no limit.
+  checkpoint_max_entries = 50,
   -- Lua before/after callbacks around the apply pipeline. Each key takes a
   -- single function or a list of functions: { before_apply = fn, ... }.
   -- See lua/replacer/hooks.lua.
