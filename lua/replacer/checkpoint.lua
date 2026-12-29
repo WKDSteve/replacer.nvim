@@ -314,7 +314,11 @@ local function remove(id)
   local uv = vim.uv or vim.loop
   local dir = checkpoints_dir() .. "/" .. id
   local names = {}
-  for name in vim.fs.dir(dir) do
+  local scan = uv.fs_scandir(dir) -- `vim.fs.dir` would take `$NAME` in the path for a variable
+  if not scan then
+    return false
+  end
+  for name in uv.fs_scandir_next, scan do
     local ours = name:find("^%d+$") or name:find("^%d+%.touched$") or name:find("^%d+%.after$")
     if name ~= "manifest.json" then
       if not ours or kind_of(dir .. "/" .. name) ~= "file" then
