@@ -28,6 +28,7 @@ M.DEFAULTS = {
   lsp_left_out = "--lsp: %d file(s) left out of the rename: %s",
   lsp_unsaved = "--lsp: %d file(s) changed and not written: %s",
   lsp_beyond = "--lsp: the server also renamed in %d file(s) the search did not find: %s",
+  lsp_failed = "--lsp: the rename failed: %s",
   lsp_operated = "--lsp: the server also created, renamed or deleted %d file(s), :ReplaceUndo may not take that back: %s",
   surround_prompt = "Surround with: ",
   surround_cancelled = "Surround: cancelled (no delimiter)",
