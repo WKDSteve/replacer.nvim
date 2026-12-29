@@ -57,6 +57,7 @@ a config change — see [commands.md](commands.md).
 | `confirm_wide_scope` | boolean | `false` | Extra confirmation for a non-buffer (cwd/dir) ALL apply |
 | `confirm_per_file` | boolean | `false` | ALL-mode: ask All/Skip/Only-some/Quit per file. **Supersedes** `confirm_all` and `confirm_wide_scope` when enabled |
 | `checkpoint` | boolean | `false` | ALL-mode: snapshot every touched file first, for `:ReplaceUndo`. With `lsp` this is always done, also for a single entry of the picker |
+| `checkpoint_max_entries` | integer or `false` | `50` | How many checkpoints are kept. **A new one deletes the oldest beyond this for good**, see [commands.md](commands.md#checkpoints). `0` or `false`: no limit |
 | `safe_mode` | boolean | `false` | Skip read-only, oversized and binary files instead of touching them |
 | `max_file_size` | integer | `5 * 1024 * 1024` | Bytes. Only enforced while `safe_mode` is on |
 | `skip_binary` | boolean | `true` | Only enforced while `safe_mode` is on |
