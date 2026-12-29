@@ -290,6 +290,7 @@ local function carry_out(run, job, r, asked)
       return false
     end, r.kept)
   end
+  warn(run.cfg, "lsp_unreadable", job.unreadable)
   warn(run.cfg, "lsp_left_out", r.left_out)
   if not is_idle(run, job, r) then
     run.save()

@@ -116,6 +116,7 @@ verbatim rather than raising.
 | `lsp_unsaved` | `--lsp: %d file(s) changed and not written: %s` | files, names |
 | `lsp_beyond` | `--lsp: the server also renamed in %d file(s) the search did not find: %s` | files, names |
 | `lsp_failed` | `--lsp: the rename failed: %s` | error |
+| `lsp_unreadable` | `--lsp: the server's answer cannot be read, %d spot(s) replaced as text and nothing else renamed: %s` | spots, files |
 | `lsp_ask` | `Go on with the rename of the language server?` and `%s` two lines below | the lines that follow here |
 | `lsp_ask_left_out` | `%d left out: %s` | files, names |
 | `lsp_ask_unsaved` | `%d with unsaved changes of yours, written along: %s` | files, names |

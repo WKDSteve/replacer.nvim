@@ -495,6 +495,40 @@ do
   )
 end
 
+-- an answer that is no edit is said, one without an edit is not
+for name, result in pairs({
+  ["edits = null"] = {
+    documentChanges = { { textDocument = { uri = "file:///x" }, edits = vim.NIL } },
+  },
+  ["no textDocument"] = { documentChanges = { { edits = {} } } },
+  ["null in the list"] = { documentChanges = { vim.NIL } },
+  ["changes is text"] = { changes = "none" },
+  ["text"] = "none",
+}) do
+  local p = project()
+  rename(p, result)
+  check("unreadable, " .. name .. ": said", heard("cannot be read", "1 spot(s)", "a.txt"), said)
+  check(
+    "unreadable, " .. name .. ": the match is replaced as text",
+    read(p.a) == "bar = 1\n" and read(p.b) == "use foo\n",
+    read(p.a)
+  )
+end
+for name, result in pairs({
+  ["empty"] = {},
+  ["null"] = vim.NIL,
+  ["null lists"] = { changes = vim.NIL, documentChanges = vim.NIL },
+  ["empty lists"] = { changes = {}, documentChanges = {} },
+}) do
+  local p = project()
+  rename(p, result)
+  check(
+    "without an edit, " .. name .. ": replaced as text without a word",
+    read(p.a) == "bar = 1\n" and not heard("--lsp"),
+    said
+  )
+end
+
 -- an error on the way is said, and nothing is replaced as text behind it
 do
   local p = project()

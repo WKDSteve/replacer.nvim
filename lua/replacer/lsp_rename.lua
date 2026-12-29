@@ -197,7 +197,7 @@ local function request_edit(match, bufnr, new_text, on_edit)
   -- works across every Neovim LSP client API generation, unlike the
   -- method-call sugar which only exists on newer client objects.
   local ok_req = client.request(client, "textDocument/rename", params, function(err, result)
-    if err or type(result) ~= "table" then
+    if err or result == nil or result == vim.NIL then
       return on_edit(nil)
     end
     on_edit({ edit = result, client = client })
@@ -228,7 +228,16 @@ local function part(value)
 end
 
 ---@internal
---- One workspace edit out of the answers of one server. Every answer was
+--- `part` for what has to be a table when it is there: raises for anything else.
+---@param value any
+---@return table
+local function table_part(value)
+  assert(value == nil or value == vim.NIL or type(value) == "table", "not a workspace edit")
+  return part(value)
+end
+
+---@internal
+--- One workspace edit out of the answers of one server; raises when one of them is no such edit. Every answer was
 --- computed on the same, unchanged text, so two matches of one symbol bring the
 --- same edits twice; each is kept once, however the answers spell the file.
 ---@param found { edit: table }[]
@@ -286,7 +295,8 @@ local function merge_edits(found)
   end
 
   for _, f in ipairs(found) do
-    local document_changes = part(f.edit.documentChanges)
+    local edit = table_part(f.edit)
+    local document_changes = table_part(edit.documentChanges)
     for _, change in ipairs(document_changes) do
       if change.kind then -- a file operation
         local id = vim.inspect(change)
@@ -300,7 +310,7 @@ local function merge_edits(found)
       end
     end
     if #document_changes == 0 then
-      for uri, edits in pairs(part(f.edit.changes)) do
+      for uri, edits in pairs(table_part(edit.changes)) do
         add(f.edit, uri, edits)
       end
     end
@@ -638,6 +648,7 @@ end
 ---@class RP_LspJob
 ---@field files RP_LspFile[]
 ---@field operations RP_LspOperation[]
+---@field unreadable RP_Match[] # a server answered for these, but not with an edit: they are replaced as text
 ---@field opened fun(): fun() # call it now to get what closes the buffers opened for the job so far
 ---@field finish fun(refused: table<string, boolean>, applied?: fun(files: RP_LspFile[], broken: boolean, operated: { path: string }[])): RP_Match[], RP_Match[], RP_Match[]
 
@@ -756,6 +767,7 @@ function M.prepare(items, new_text, timeout_ms)
     return {
       files = {},
       operations = {},
+      unreadable = {},
       opened = opened,
       finish = function()
         return lsp_renamed, vim.list_extend(fallback, items), held
@@ -763,7 +775,7 @@ function M.prepare(items, new_text, timeout_ms)
     }
   end
 
-  local plans = {}
+  local plans, unreadable = {}, {}
   for _, client in ipairs(order) do
     local ok, edit, by_file, files, operations = pcall(merge_edits, groups[client])
     plans[#plans + 1] = {
@@ -776,6 +788,11 @@ function M.prepare(items, new_text, timeout_ms)
       encoding = client.offset_encoding or "utf-16",
       changes = ok and (#edit.documentChanges > 0),
     }
+    for i, it in ipairs(items) do
+      if not ok and found[i] and found[i].client == client then
+        unreadable[#unreadable + 1] = it
+      end
+    end
   end
 
   -- where every match stands
@@ -905,7 +922,13 @@ function M.prepare(items, new_text, timeout_ms)
     return lsp_renamed, fallback, held
   end
 
-  return { files = files, operations = operations, opened = opened, finish = finish }
+  return {
+    files = files,
+    operations = operations,
+    unreadable = unreadable,
+    opened = opened,
+    finish = finish,
+  }
 end
 
 --- `prepare` and `finish` in one, for a caller that asks nobody: files the answer does not fit are left out, and so is
