@@ -537,6 +537,8 @@ confirm_all~
     Telescope's normal mode every write asks, whatever this is set to.
     With false, <M-a> then <CR> writes all of them without a question, in
     both pickers.
+    Also lets --lsp ask before a rename that would do more or less than was
+    asked for, see |replacer-soft-lsp-integration|.
 
                                                     *replacer-config-hidden*
 hidden~
@@ -1032,8 +1034,26 @@ are treated like those of a text replace: safe_mode and a before_apply hook
 can keep the server out of one, they are written, and a checkpoint holds
 them for |:ReplaceUndo| (not what the server itself creates, renames or
 deletes, which is named). A file that is not the one the server read (changed
-meanwhile, or not on disk) is left out as well. Files left out, left unsaved,
-or not found by the search are named. See lua/replacer/lsp_rename.lua and
+meanwhile, or not on disk) is left out as well, and so is one that cannot be
+written. Files left out, left unsaved, or not found by the search are named.
+
+Before anything is changed you are asked once per run at most, and only when
+there is something to warn about: >
+    Go on with the rename of the language server?
+
+    1 left out: lua/gen.lua
+    1 with unsaved changes of yours, written along: lua/b.lua
+    1 the server wants confirmed: lua/c.lua
+    2 you did not choose, changed as well: lua/b.lua, lua/c.lua
+<
+"No" changes nothing, on disk or in a buffer, and ends the run as cancelled.
+"Yes" goes on with the rest, and does what the server wants confirmed. A
+rename that writes every match asks nothing, also when it reaches files you
+did not choose: they are named afterwards.
+Where nobody can be asked (no UI, or confirm_all, confirm_wide_scope and
+confirm_per_file ask nothing for this run, as for each pair of
+|:ReplaceBatch|), files with unsaved changes of yours and what the server
+wants confirmed are left out and named, and the rest goes on. See lua/replacer/lsp_rename.lua and
 lua/replacer/lsp_write.lua.
 
                                                        *replacer-streaming*
@@ -1084,6 +1104,11 @@ config.quiet = true (warnings/errors always show): >lua
     lsp_unsaved           files --lsp changed and did not write      files, names
     lsp_beyond            files it renamed in beside those found     files, names
     lsp_failed            the --lsp rename raised an error          error
+    lsp_ask               the question of --lsp                      the lines below
+    lsp_ask_left_out      files that will be left out                files, names
+    lsp_ask_unsaved       files with unsaved changes of yours        files, names
+    lsp_ask_confirm       what the server wants confirmed            files, names
+    lsp_ask_beyond        files it reaches that you did not choose   files, names
     lsp_operated          files it created, renamed or deleted      files, names
     surround_prompt       "Surround with: "                          -
     surround_cancelled    "Surround: cancelled (no delimiter)"       -

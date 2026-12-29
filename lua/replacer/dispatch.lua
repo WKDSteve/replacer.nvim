@@ -97,6 +97,12 @@ local function warn_held(held, cfg)
   notify.warn(require("replacer.messages").fmt(cfg, "lsp_held", #held, shown))
 end
 
+--- What the applies of one run share.
+---@class RP_ApplyGate
+---@field items RP_Match[]|nil  # ALL mode: every match of the run, for its one checkpoint
+---@field saved boolean|nil     # that one has been made, or tried
+---@field accepted table<string, boolean>|nil # `--lsp`: the user was asked and said yes to these keys
+
 ---@internal
 --- Build the applier shared by ALL mode, per-file confirm and the pickers.
 --- Records history for every real apply (never for dry-run/export/quickfix, which
@@ -114,56 +120,36 @@ end
 ---@param single_file boolean
 ---@param tally RP_DispatchTally
 ---@param finish fun(reason: string, files?: integer, spots?: integer)
----@param gate { before?: fun() } # `before` runs once, right before the first apply of the run writes.
----@return fun(chosen: RP_Match[], replacement: string, write_changes: boolean, on_result?: fun(files: integer, spots: integer)): integer, integer
+---@param gate RP_ApplyGate
+---@return fun(chosen: RP_Match[], replacement: string, write_changes: boolean, on_result?: fun(files: integer, spots: integer, cancelled?: boolean)): integer, integer
 local function make_applier(request, cfg, single_file, tally, finish, gate)
-  return function(chosen, replacement, write_changes, on_result)
-    local before = gate.before
-    if before then
-      gate.before = nil
-      before()
+  -- The snapshot is taken when something is about to be written: a run answered with "no" or "Quit" must not
+  -- leave a checkpoint behind, it would be the one `:ReplaceUndo` takes. ALL mode makes one for the whole run, an
+  -- apply out of a picker one of its own.
+  local function save(chosen)
+    if gate.saved then
+      return
     end
-    -- Soft LSP integration: try an LSP-driven rename first for eligible
-    -- (identifier-shaped) matches; only whatever falls back goes through
-    -- the normal plain-text apply below. What the server's edit may have
-    -- changed already is left alone and named: a text replace over it could
-    -- rename it a second time. The same after a failure in here.
-    local lsp_count, lsp_files = 0, 0
-    local to_apply = chosen
-    if cfg.lsp then
-      local ok_lsp, lsp_renamed, fallback, held = pcall(
-        require("replacer.lsp_rename").try_rename_batch,
-        chosen,
-        replacement,
-        nil,
-        require("replacer.lsp_write").around(cfg, write_changes, chosen)
-      )
-      if not ok_lsp then
-        -- the first line: what follows is a traceback, if anything
-        local why = tostring(lsp_renamed):match("^[^\n]*")
-        notify.warn(require("replacer.messages").fmt(cfg, "lsp_failed", why))
-        lsp_renamed, fallback, held = {}, {}, chosen
-      end
-      warn_held(held or {}, cfg)
-      if lsp_renamed and fallback then
-        lsp_count = #lsp_renamed
-        to_apply = fallback
-        require("replacer.checkpoint").same_run(chosen, fallback)
-        -- the plain-text apply counts the files of the fallback; add those only the server changed
-        local counted = {}
-        for _, it in ipairs(fallback) do
-          counted[it.path] = true
-        end
-        for _, it in ipairs(lsp_renamed) do
-          if not counted[it.path] then
-            counted[it.path] = true
-            lsp_files = lsp_files + 1
-          end
-        end
-      end
+    gate.saved = gate.items ~= nil
+    if cfg.lsp and cfg.checkpoint then
+      require("replacer.checkpoint").before_rename(gate.items or chosen)
+    elseif gate.items then -- the pickers have made theirs
+      require("replacer.checkpoint").before_apply(cfg, gate.items)
     end
+  end
 
+  -- as the confirmations before an apply are switched
+  local may_ask = (
+    cfg.confirm_all
+    or cfg.confirm_per_file
+    or (cfg.confirm_wide_scope and not single_file)
+  )
+      and true
+    or false
+
+  return function(chosen, replacement, write_changes, on_result)
     local final_files, final_spots = 0, 0
+    local lsp_count, lsp_files = 0, 0
     local function settled(written, spots)
       local files = written + lsp_files
       spots = spots + lsp_count
@@ -200,7 +186,56 @@ local function make_applier(request, cfg, single_file, tally, finish, gate)
     local function failed()
       finish("error", tally.files, tally.spots)
     end
-    apply.apply_matches(to_apply, request.old, replacement, write_changes, cfg, settled, failed)
+    local function replace(matches)
+      apply.apply_matches(matches, request.old, replacement, write_changes, cfg, settled, failed)
+    end
+
+    if not cfg.lsp then
+      save(chosen)
+      replace(chosen)
+      return final_files, final_spots
+    end
+
+    -- Soft LSP integration: try an LSP-driven rename first for eligible
+    -- (identifier-shaped) matches; only whatever falls back goes through
+    -- the normal plain-text apply. What the server's edit may have
+    -- changed already is left alone and named: a text replace over it could
+    -- rename it a second time. The same after a failure in here.
+    require("replacer.lsp_write").rename({
+      cfg = cfg,
+      chosen = chosen,
+      new_text = replacement,
+      write_changes = write_changes,
+      may_ask = may_ask and #vim.api.nvim_list_uis() > 0,
+      gate = gate,
+      save = function()
+        save(chosen)
+      end,
+    }, function(renamed, fallback, held)
+      if not renamed then
+        local messages = require("replacer.messages")
+        messages.info(cfg, messages.fmt(cfg, "cancelled"))
+        if on_result then
+          on_result(0, 0, true)
+        end
+        return
+      end
+      warn_held(held, cfg)
+      lsp_count = #renamed
+      require("replacer.checkpoint").same_run(chosen, fallback)
+      -- the plain-text apply counts the files of the fallback; add those only the server changed
+      local counted = {}
+      for _, it in ipairs(fallback) do
+        counted[it.path] = true
+      end
+      for _, it in ipairs(renamed) do
+        if not counted[it.path] then
+          counted[it.path] = true
+          lsp_files = lsp_files + 1
+        end
+      end
+      replace(fallback)
+    end)
     return final_files, final_spots
   end
 end
@@ -254,7 +289,7 @@ end
 ---@field finish_applied fun()
 ---@field apply_func function # From `make_applier`.
 ---@field open_picker function # From `make_picker_opener`.
----@field gate { before?: fun() } # The one `make_applier` was given.
+---@field gate RP_ApplyGate # The one `make_applier` was given.
 
 ---@internal
 --- ALL mode: optional checkpoint, then per-file confirm, confirm-all / wide-scope
@@ -264,14 +299,13 @@ local function apply_all(ctx)
   local request, cfg, items = ctx.request, ctx.cfg, ctx.items
   local finish, finish_applied, apply_func = ctx.finish, ctx.finish_applied, ctx.apply_func
 
-  -- the snapshot is taken when something is about to be written: a run answered with "no" or "Quit" must not
-  -- leave a checkpoint behind, it would be the one `:ReplaceUndo` takes
-  ctx.gate.before = function()
-    require("replacer.checkpoint").before_apply(cfg, items)
-  end
+  ctx.gate.items = items
 
-  local function applied(files, spots)
-    common.notify_result(files, spots, cfg)
+  ---@param cancelled boolean|nil  # and that has been said
+  local function applied(files, spots, cancelled)
+    if not cancelled or spots > 0 then
+      common.notify_result(files, spots, cfg)
+    end
     finish_applied()
   end
 
@@ -354,7 +388,7 @@ function M.dispatch(request, cfg, single_file, items, finish)
     finish(tally.spots > 0 and "applied" or "cancelled", tally.files, tally.spots)
   end
 
-  ---@type { before?: fun() }
+  ---@type RP_ApplyGate
   local gate = {}
   local apply_func = make_applier(request, cfg, single_file, tally, finish, gate)
   local open_picker = make_picker_opener(request, cfg, apply_func, finish, finish_applied)
