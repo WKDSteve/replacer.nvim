@@ -30,13 +30,15 @@ vim.fn.mkdir(tmp .. "/data", "p")
 local stdpath = vim.fn.stdpath
 ---@diagnostic disable-next-line: duplicate-set-field
 vim.fn.stdpath = function(what)
-  return what == "data" and tmp .. "/data" or stdpath(what)
+  return what == "data" and tmp .. "/$HOME/data" or stdpath(what)
 end
 
 local checkpoint = require("replacer.checkpoint")
 local config = require("replacer.config")
 local uv = vim.uv or vim.loop
-local root = tmp .. "/data/replacer/checkpoints"
+-- `$HOME` is part of the name here: what lists a folder must not look into another one for it
+local data = tmp .. "/$HOME/data"
+local root = data .. "/replacer/checkpoints"
 local file = tmp .. "/file.txt"
 
 local said = {}
