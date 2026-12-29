@@ -210,17 +210,16 @@ end
 do
   local line = "foo = 1"
   local path, bufnr = open(tmp .. "/real", { line })
+  local apply_edit = vim.lsp.util.apply_workspace_edit
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.lsp.util.apply_workspace_edit = function(...)
+    apply_edit(...)
+    error("raised on the way")
+  end
   local text, _, warned = replace(bufnr, { match(path, 1, 0, line) }, "foox", function(_, params)
-    return {
-      documentChanges = {
-        {
-          textDocument = { uri = params.textDocument.uri, version = 0 },
-          edits = { at(0, 0, "foox") },
-        },
-        { kind = "no such operation" },
-      },
-    }
+    return { changes = { [params.textDocument.uri] = { at(0, 0, "foox") } } }
   end)
+  vim.lsp.util.apply_workspace_edit = apply_edit
   check("a failed edit: not replaced a second time", text == "foox = 1", text)
   check("a failed edit: it is said", warned ~= "", said)
 end

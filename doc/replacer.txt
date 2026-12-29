@@ -233,8 +233,9 @@ Keys other than <CR> and <M-a> are configurable via `keymaps` in setup(), see
     Restore every file from a --checkpoint snapshot: a byte-exact write
     back to disk, plus a reload of any currently loaded buffer for that
     path. Uses the most recent checkpoint when [id] is omitted; <Tab>
-    completes known ids. A file changed since the replace is left alone and
-    named; with [!] it is overwritten too. See |replacer-checkpoint|.
+    completes known ids. A file changed since the replace, or not known to be
+    changed by it, is left alone and named; with [!] it is overwritten too.
+    See |replacer-checkpoint|.
 
                                                              *:ReplaceHistory*
 :ReplaceHistory
@@ -944,19 +945,22 @@ Undo Checkpoint~
 
 --checkpoint (or config.checkpoint) snapshots every file about to be
 touched by an --all apply, or by applying all or several matches in the
-picker, BEFORE any edit happens, so it can be undone: >vim
+picker (with --lsp also a single one), BEFORE any edit happens, so it can be undone: >vim
     :Replace! foo bar cwd --checkpoint
     :ReplaceUndo
 <
 Snapshots live under stdpath("data")/replacer/checkpoints/<id>/ (one
-directory per run, id is a sortable timestamp) as byte-exact copies — a
-loaded, modified-but-unsaved buffer is snapshotted from its buffer content,
-otherwise from disk. This is a plain file snapshot, NOT a git stash or temp
+directory per run, id is a sortable timestamp) as byte-exact copies of the
+files on disk; the text of a loaded, modified-but-unsaved buffer is kept
+beside that. This is a plain file snapshot, NOT a git stash or temp
 branch: a stash would also scoop up unrelated uncommitted work-in-progress
 elsewhere in the same repository, which this plugin has no business doing.
 :ReplaceUndo restores the most recent checkpoint (or an explicit [id],
 <Tab>-completable) as a byte-exact write-back, reloading any buffer that
-has that file open. See lua/replacer/checkpoint.lua.
+has that file open. Changes that were unsaved before the replace come back as
+unsaved changes in the buffer; those you saved yourself after it stay saved,
+without the replacement. A checkpoint under which nothing was replaced is
+removed at the end of the run. See lua/replacer/checkpoint.lua.
 
                                                          *replacer-hooks*
 Hooks~
@@ -980,7 +984,8 @@ register: >lua
       print(string.format("%s: %d spot(s)", ctx.path, ctx.spots))
     end)
 <
-Events: before_apply (may return false to skip/veto that file), after_apply,
+Events: before_apply (may return false to skip/veto that file; with --lsp the
+whole rename that reaches it, see |replacer-soft-lsp-integration|), after_apply,
 before_write, after_write — all fire once per file. A hook error is caught
 and warned via notify.warn(), never aborts the apply. See
 lua/replacer/hooks.lua.
@@ -1017,7 +1022,26 @@ Genuinely best-effort: mixed results (some matches LSP-renamed, others
 plain-text) are normal and expected in one run. A match the server's edit
 may have changed already (its answer names no file the match can be found
 in, or the edit failed on the way) is not replaced as text, since that
-could rename it twice: a warning counts these and names the files. See
+could rename it twice: a warning counts these and names the files.
+
+The rename also reaches files the search did not name. They are treated like
+the files of a text replace: safe_mode and before_apply are asked for each,
+--checkpoint snapshots them before the first change, and they are written.
+But before anything is changed, every file of the rename is checked, and one
+that may not be changed stops the rename of the symbol; its matches are not
+replaced as text either. That is a file safe_mode or before_apply refuses, one
+that is read-only or changed after the server was asked, one without the old
+name where the server wants to rename, one where the server replaces more than
+the old name (`foo-bar` as a whole) or renames it in another spelling
+(`my-comp` beside `MyComp`), and one where the edits overlap those of
+another symbol. A write that fails later all the same (a full disk, a locked
+file) does not take the other files back; it is reported, and |:ReplaceUndo|
+restores them. A buffer that had unsaved changes before gets the
+rename but is not saved; a warning names it, and |:ReplaceUndo| takes the
+rename out of it again without writing the file, unless you have saved it
+since. A rename for which the server
+also wants to rename, create or delete files is not applied, because
+|:ReplaceUndo| could not take it back: use |vim.lsp.buf.rename()|. See
 lua/replacer/lsp_rename.lua.
 
                                                        *replacer-streaming*
@@ -1064,6 +1088,9 @@ config.quiet = true (warnings/errors always show): >lua
     no_matches            "no matches found"                         -
     lsp_held              matches --lsp left alone, see
                           |replacer-soft-lsp-integration|              spots, files
+    lsp_refused           matches whose rename was not applied         spots, files,
+                                                                     reasons
+    lsp_unsaved           files --lsp renamed in and did not write   files, names
     surround_prompt       "Surround with: "                          -
     surround_cancelled    "Surround: cancelled (no delimiter)"       -
     surround_file_gone    the buffer was closed or renamed meanwhile delimiter

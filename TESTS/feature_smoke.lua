@@ -153,6 +153,15 @@ end
 --------------------------------------------------------------------------------
 local tmp = vim.fn.tempname()
 vim.fn.mkdir(tmp, "p")
+
+-- checkpoints and history go into a throwaway data folder
+local real_stdpath, data_dir = vim.fn.stdpath, vim.fn.tempname()
+vim.fn.mkdir(data_dir, "p")
+---@diagnostic disable-next-line: duplicate-set-field
+vim.fn.stdpath = function(what)
+  return what == "data" and data_dir or real_stdpath(what)
+end
+
 local file_a = tmp .. "/a.txt"
 do
   local fh = assert(io.open(file_a, "w"))
@@ -648,6 +657,7 @@ do
     local fh = assert(io.open(file_cp, "w"))
     fh:write("MUTATED\n")
     fh:close()
+    checkpoint.wrote(file_cp, items)
   end
 
   local restored, err = checkpoint.undo(id)
@@ -896,8 +906,7 @@ do
   }
   history.add(req, { files = 2, spots = 5 })
   local loaded = history.load()
-  -- The stored file is a real, shared stdpath("data") location capped at 50
-  -- entries: once already saturated (e.g. from repeated local test runs),
+  -- The stored file is capped at 50 entries: once saturated,
   -- adding one more keeps the list at 50 (oldest evicted) instead of
   -- growing it further -- assert "grew, or already at the cap" rather than
   -- an exact size delta.
@@ -937,8 +946,8 @@ end
 --      is a legitimate, reachable state -- as_pos_int honors 0 -- so the
 --      sole consumer must too, not fall back to the 50-entry default).
 --
---      Runs against a throwaway stdpath("data"), NOT the real shared one
---      2k/2l use: history_max_entries = 0 makes M.add() truncate
+--      Runs against a stdpath("data") of its own, NOT the one 2k/2l share:
+--      history_max_entries = 0 makes M.add() truncate
 --      history.json to empty via a real (uncorrupted) code path -- unlike
 --      2l's injected-garbage case, a snapshot-and-restore here would both
 --      lose the developer's actual history for good if this block were
@@ -981,9 +990,9 @@ do
     check("history: history_max_entries = 0 keeps zero entries", #loaded == 0, #loaded)
   end)
 
-  -- Always restore the real vim.fn.stdpath and drop the sandboxed config,
+  -- Always restore the stdpath of this file and drop the sandboxed config,
   -- even if the block above errored -- later tests (e.g. 2l, right below)
-  -- rely on vim.fn.stdpath("data") being the real one again.
+  -- rely on vim.fn.stdpath("data") being the shared one again.
   vim.fn.stdpath = orig_stdpath
   pcall(vim.fn.delete, tmp_data, "rf")
   config.setup({ history_max_entries = 50 })
@@ -999,7 +1008,7 @@ do
   local corrupt_path = hist_path .. ".corrupt"
   pcall(vim.fn.delete, corrupt_path)
 
-  -- Preserve whatever real history already exists (this is the shared
+  -- Preserve whatever history already exists (this is the shared
   -- stdpath("data") file also used by the block above) and restore it after.
   local original = vim.fn.filereadable(hist_path) == 1 and vim.fn.readfile(hist_path) or nil
 

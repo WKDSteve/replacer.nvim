@@ -54,6 +54,14 @@ end
 local tmp = vim.fn.tempname()
 vim.fn.mkdir(tmp, "p")
 
+-- checkpoints and history go into a throwaway data folder
+local real_stdpath, data_dir = vim.fn.stdpath, vim.fn.tempname()
+vim.fn.mkdir(data_dir, "p")
+---@diagnostic disable-next-line: duplicate-set-field
+vim.fn.stdpath = function(what)
+  return what == "data" and data_dir or real_stdpath(what)
+end
+
 local function write_file(path, content)
   local fh = assert(io.open(path, "w"))
   fh:write(content)

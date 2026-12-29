@@ -72,7 +72,8 @@ session.
 
 Use both together on anything that touches more than a couple of files:
 `--dry` first, then the real apply with `--checkpoint` attached. The snapshot
-is made for an ALL apply (`--all`/`!`) only, not for one from the picker.
+is made for an ALL apply (`--all`/`!`) and, in the picker, when you apply all or
+several matches; a single match gets one only with `--lsp`.
 
 ## Git-changed scope + batch: a safe large-repo sweep
 
@@ -143,6 +144,10 @@ A match the server's edit may have changed already (its answer names no file
 the match can be found in, or the edit failed on the way) is not replaced as
 text, since that could rename it twice: a warning counts these and names the
 files.
+The rename reaches files outside your scope. They are written, checkpointed and
+put to `before_apply`/`safe_mode` like the rest; one refusal, or one read-only
+file, stops the whole rename of that symbol before anything is changed, and a
+buffer with unsaved work is renamed in but left for you to save (see [FEATURES/APPLY.md](FEATURES/APPLY.md#soft-lsp-driven-rename)).
 That also means `--lsp` is safe to leave on by default for identifier-shaped
 renames across a mixed codebase; it costs nothing on matches it can't
 handle.

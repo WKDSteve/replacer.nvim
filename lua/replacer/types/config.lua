@@ -42,6 +42,7 @@
 ---@field _line_range?       integer[]   -- internal: {line1, line2} from a [range], see replacer.rg
 ---@field _changed_only?       string[]    -- internal: set by --changed, see replacer.gitfiles
 ---@field _also_rename_file?   boolean     -- internal: set by --also-rename-file
+---@field _left_unsaved?       fun(path: string): boolean -- internal: --lsp renamed in this file and left it unsaved
 ---@field smart_case?           boolean
 ---@field default_scope?        string      -- "%", "cwd", ".", or explicit path
 ---@field file_types?           string[]    -- ripgrep --type values (e.g. { "lua" })

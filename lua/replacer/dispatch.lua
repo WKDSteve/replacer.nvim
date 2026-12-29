@@ -86,22 +86,41 @@ function M.writes_nothing(request)
 end
 
 ---@internal
---- Name the matches `--lsp` left alone, with the files to look at.
----@param held RP_Match[]
----@param cfg RP_Config
-local function warn_held(held, cfg)
-  if #held == 0 then
-    return
-  end
+--- The files of `items`, for a message: the first five.
+---@param items RP_Match[]
+---@return string
+local function files_of(items)
   local seen, files = {}, {}
-  for _, it in ipairs(held) do
+  for _, it in ipairs(items) do
     if not seen[it.path] then
       seen[it.path] = true
       files[#files + 1] = vim.fn.fnamemodify(it.path, ":.")
     end
   end
-  local shown = table.concat(files, ", ", 1, math.min(#files, 5)) .. (#files > 5 and ", ..." or "")
-  notify.warn(require("replacer.messages").fmt(cfg, "lsp_held", #held, shown))
+  return table.concat(files, ", ", 1, math.min(#files, 5)) .. (#files > 5 and ", ..." or "")
+end
+
+---@internal
+--- Name the matches `--lsp` left alone, with the files to look at, and the files it renamed in without writing them.
+---@param held RP_Match[]
+---@param report RP_LspReport|nil
+---@param cfg RP_Config
+local function warn_lsp(held, report, cfg)
+  local fmt = require("replacer.messages").fmt
+  if #held > 0 then
+    notify.warn(fmt(cfg, "lsp_held", #held, files_of(held)))
+  end
+  if report and #report.refused > 0 then
+    local why = table.concat(report.reasons, ", ")
+    notify.warn(fmt(cfg, "lsp_refused", #report.refused, files_of(report.refused), why))
+  end
+  if report and #report.unsaved > 0 then
+    -- every one of them: they are the user's to save
+    local names = vim.tbl_map(function(path)
+      return vim.fn.fnamemodify(path, ":.")
+    end, report.unsaved)
+    notify.warn(fmt(cfg, "lsp_unsaved", #names, table.concat(names, ", ")))
+  end
 end
 
 ---@internal
@@ -124,46 +143,74 @@ end
 ---@param gate { before?: fun() } # `before` runs once, right before the first apply of the run writes.
 ---@return fun(chosen: RP_Match[], replacement: string, write_changes: boolean, on_result?: fun(files: integer, spots: integer)): integer, integer
 local function make_applier(request, cfg, single_file, tally, finish, gate)
+  local file_id = require("replacer.util.file_key").id
+  -- files `--lsp` renamed in beside unsaved work: no later apply of the run writes them either
+  local unsaved = {}
+  local text_cfg = not cfg.lsp and cfg
+    or vim.tbl_extend("force", cfg, {
+      _left_unsaved = function(path)
+        return unsaved[file_id(path)] == true
+      end,
+    })
   return function(chosen, replacement, write_changes, on_result)
     local before = gate.before
     if before then
       gate.before = nil
       before()
+    elseif cfg.lsp and #chosen == 1 then
+      -- the picker asks for no snapshot of a single match, but the server may change more than its file
+      require("replacer.checkpoint").before_apply(cfg, chosen)
     end
     -- Soft LSP integration: try an LSP-driven rename first for eligible
     -- (identifier-shaped) matches; only whatever falls back goes through
     -- the normal plain-text apply below. What the server's edit may have
     -- changed already is left alone and named: a text replace over it could
     -- rename it a second time. The same after a failure in here.
-    local lsp_count, lsp_files = 0, 0
+    local lsp_count, renamed_in = 0, {}
     local to_apply = chosen
     if cfg.lsp then
-      local ok_lsp, lsp_renamed, fallback, held =
-        pcall(require("replacer.lsp_rename").try_rename_batch, chosen, replacement)
+      local ok_lsp, lsp_renamed, fallback, held, report = pcall(
+        require("replacer.lsp_rename").try_rename_batch,
+        chosen,
+        replacement,
+        nil,
+        { cfg = cfg, write_changes = write_changes }
+      )
       if not ok_lsp then
-        lsp_renamed, fallback, held = {}, {}, chosen
+        lsp_renamed, fallback, held, report = {}, {}, chosen, nil
       end
-      warn_held(held or {}, cfg)
+      warn_lsp(held or {}, report, cfg)
+      for _, path in ipairs(report and report.unsaved or {}) do
+        unsaved[file_id(path)] = true
+      end
       if lsp_renamed and fallback then
         lsp_count = #lsp_renamed
         to_apply = fallback
-        -- the plain-text apply counts the files of the fallback; add those only the server changed
-        local counted = {}
-        for _, it in ipairs(fallback) do
-          counted[it.path] = true
-        end
-        for _, it in ipairs(lsp_renamed) do
-          if not counted[it.path] then
-            counted[it.path] = true
-            lsp_files = lsp_files + 1
-          end
-        end
+        renamed_in = report and report.files
+          or vim.tbl_map(function(it)
+            return it.path
+          end, lsp_renamed)
       end
     end
 
     local final_files, final_spots = 0, 0
-    local function settled(written, spots)
-      local files = written + lsp_files
+    ---@param written integer
+    ---@param spots integer
+    ---@param _ RP_Error[]|nil
+    ---@param paths string[]|nil  # the files behind `written`
+    local function settled(written, spots, _, paths)
+      -- a file both the server and the text replace changed counts once
+      local files, counted = written, {}
+      for _, path in ipairs(#renamed_in > 0 and paths or {}) do
+        counted[file_id(path)] = true
+      end
+      for _, path in ipairs(renamed_in) do
+        local id = file_id(path)
+        if not counted[id] then
+          counted[id] = true
+          files = files + 1
+        end
+      end
       spots = spots + lsp_count
       final_files, final_spots = files, spots
       tally.files, tally.spots = tally.files + files, tally.spots + spots
@@ -198,7 +245,15 @@ local function make_applier(request, cfg, single_file, tally, finish, gate)
     local function failed()
       finish("error", tally.files, tally.spots)
     end
-    apply.apply_matches(to_apply, request.old, replacement, write_changes, cfg, settled, failed)
+    apply.apply_matches(
+      to_apply,
+      request.old,
+      replacement,
+      write_changes,
+      text_cfg,
+      settled,
+      failed
+    )
     return final_files, final_spots
   end
 end
@@ -348,8 +403,17 @@ function M.dispatch(request, cfg, single_file, items, finish)
   -- actions, reopened pickers): reported by the end signal.
   ---@type RP_DispatchTally
   local tally = { files = 0, spots = 0 }
+  local end_run = finish
+  ---@param reason string
+  ---@param files integer|nil
+  ---@param spots integer|nil
+  finish = function(reason, files, spots)
+    pcall(require("replacer.checkpoint").close, items, reason == "error")
+    end_run(reason, files, spots)
+  end
   local function finish_applied()
-    finish(tally.spots > 0 and "applied" or "cancelled", tally.files, tally.spots)
+    local changed = tally.spots > 0 or tally.files > 0
+    finish(changed and "applied" or "cancelled", tally.files, tally.spots)
   end
 
   ---@type { before?: fun() }

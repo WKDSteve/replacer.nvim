@@ -206,9 +206,12 @@ end
 --- (read-only / oversized / binary) instead of edited. Returns nil to
 --- proceed, or a short human-readable reason to skip.
 ---@param path string
----@param cfg RP_Config
+---@param cfg RP_Config|nil
 ---@return string|nil reason
-local function safe_mode_skip_reason(path, cfg)
+function M.safe_mode_skip_reason(path, cfg)
+  if not (cfg and cfg.safe_mode) then
+    return nil
+  end
   if vim.fn.filewritable(path) == 0 then
     return "read-only"
   end
@@ -229,7 +232,7 @@ end
 --- matches were found in the file as it is now; writing the older buffer back would
 --- undo what another program has changed in it since.
 ---@param bufnr integer
-local function refresh_from_disk(bufnr)
+function M.refresh_from_disk(bufnr)
   if not vim.api.nvim_buf_is_loaded(bufnr) or vim.bo[bufnr].modified then
     return
   end
@@ -246,11 +249,49 @@ local function refresh_from_disk(bufnr)
 end
 
 ---@internal
+--- Write the buffer of `path`, between the write hooks. A write that fails is for the caller to report.
+---@param path string
+---@param bufnr integer
+---@param cfg RP_Config|nil
+---@return boolean ok
+function M.write_buffer(path, bufnr, cfg)
+  require("replacer.hooks").run("before_write", { path = path, bufnr = bufnr }, cfg)
+  if not vim.api.nvim_buf_is_valid(bufnr) then
+    return false
+  end
+  -- 'fixendofline' would add a final newline the file never had, as a change of its own
+  local fix_eol = vim.bo[bufnr].fixendofline
+  if not vim.bo[bufnr].endofline then
+    vim.bo[bufnr].fixendofline = false
+  end
+  local ok_write = pcall(function()
+    vim.api.nvim_buf_call(bufnr, function()
+      vim.cmd("silent noautocmd write")
+    end)
+  end)
+  if vim.api.nvim_buf_is_valid(bufnr) then
+    vim.bo[bufnr].fixendofline = fix_eol
+  end
+  require("replacer.hooks").run("after_write", { path = path, bufnr = bufnr, ok = ok_write }, cfg)
+  return ok_write
+end
+
+---@internal
 --- The part of a line that says whether it is still the line a match was found in.
 ---@param line string
 ---@return string
 local function line_key(line)
   return (line:match("^[^\n]*"):gsub("\r$", ""))
+end
+
+---@internal
+--- Whether `line`, at the row of the match, is another one than it was found in. The text at the spot is not enough: with
+--- an unsaved line above, another line holds it here.
+---@param match RP_Match
+---@param line string
+---@return boolean
+function M.moved(match, line)
+  return (match.line or "") ~= "" and line_key(line) ~= line_key(match.line)
 end
 
 ---@internal
@@ -267,14 +308,12 @@ end
 ---@return integer skipped   # matches skipped in this file (stale / safe_mode / veto)
 ---@return RP_Error|nil err
 local function apply_one(path, list, old, new_text, write_changes, cfg)
-  if cfg and cfg.safe_mode then
-    local reason = safe_mode_skip_reason(path, cfg)
-    if reason then
-      notify.warn(
-        string.format("safe_mode: skipping %s (%s)", vim.fn.fnamemodify(path, ":."), reason)
-      )
-      return 0, 0, #list, nil
-    end
+  local reason = M.safe_mode_skip_reason(path, cfg)
+  if reason then
+    notify.warn(
+      string.format("safe_mode: skipping %s (%s)", vim.fn.fnamemodify(path, ":."), reason)
+    )
+    return 0, 0, #list, nil
   end
 
   local proceed = require("replacer.hooks").run(
@@ -291,11 +330,17 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
   if not ok_add or type(bufnr) ~= "number" or not vim.api.nvim_buf_is_valid(bufnr) then
     return 0, 0, 0, Err.write_error("cannot open buffer for " .. path)
   end
-  refresh_from_disk(bufnr)
+  M.refresh_from_disk(bufnr)
   pcall(vim.fn.bufload, bufnr)
   if not vim.api.nvim_buf_is_loaded(bufnr) then
     return 0, 0, 0, Err.write_error("cannot load " .. path)
   end
+  -- `--lsp` renamed here beside unsaved work of the user and said that it did not write the file
+  local left_unsaved = write_changes
+    and vim.bo[bufnr].modified
+    and cfg
+    and cfg._left_unsaved
+    and cfg._left_unsaved(path)
 
   -- Bottom-up so earlier edits do not shift later offsets.
   table.sort(list, function(a, b)
@@ -324,9 +369,7 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
     local s, e = it.col0, it.col0 + #old_text
     local seg = line:sub(s + 1, e)
 
-    -- The text at the spot is not enough: with an unsaved line above, another line holds it here.
-    local moved = (it.line or "") ~= "" and line_key(found_line) ~= line_key(it.line)
-    if seg == old_text and not moved then
+    if seg == old_text and not M.moved(it, found_line) then
       local repl = effective_new_text(old_text, new_text, cfg, old, found_line, s)
       local ok_set = repl ~= nil
         and pcall(vim.api.nvim_buf_set_text, bufnr, row, s, row, e, vim.split(repl, "\r?\n"))
@@ -360,48 +403,36 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
     )
   end
 
+  local checkpoint = require("replacer.checkpoint")
+  local text = file_spots > 0 and checkpoint.text_of(bufnr)
   require("replacer.hooks").run(
     "after_apply",
     { path = path, spots = file_spots, skipped = skipped },
     cfg
   )
 
-  -- Write or count modified files. Without a spot replaced here, a modified buffer
-  -- holds nothing but the user's own unsaved edits: they are not ours to write.
-  if file_spots > 0 and vim.bo[bufnr].modified then
-    if write_changes then
-      require("replacer.hooks").run("before_write", { path = path, bufnr = bufnr }, cfg)
-      -- 'fixendofline' would add a final newline the file never had, as a change of its own
-      local fix_eol = vim.bo[bufnr].fixendofline
-      if not vim.bo[bufnr].endofline then
-        vim.bo[bufnr].fixendofline = false
-      end
-      local ok_write = pcall(function()
-        vim.api.nvim_buf_call(bufnr, function()
-          vim.cmd("silent noautocmd write")
-        end)
-      end)
-      if vim.api.nvim_buf_is_valid(bufnr) then
-        vim.bo[bufnr].fixendofline = fix_eol
-      end
-      require("replacer.hooks").run(
-        "after_write",
-        { path = path, bufnr = bufnr, ok = ok_write },
-        cfg
-      )
-      if ok_write then
-        require("replacer.checkpoint").wrote(path, list)
-        return 1, file_spots, skipped, nil
-      end
-      return 0,
-        file_spots,
-        skipped,
-        Err.write_error("failed to write " .. vim.fn.fnamemodify(path, ":."))
-    end
-    return 1, file_spots, skipped, nil
+  -- Without a spot replaced here, a modified buffer holds nothing but the user's own unsaved edits: they are not ours to
+  -- write. With one, the file counts as changed whoever saved it: a hook may have done so.
+  if file_spots == 0 then
+    return 0, 0, skipped, nil
   end
-
-  return 0, file_spots, skipped, nil
+  local function loaded()
+    return vim.api.nvim_buf_is_loaded(bufnr)
+  end
+  -- closed by a hook: the replacement is lost, unless the hook has saved it
+  local ok_write = loaded() or checkpoint.is_saved(path, text)
+  if loaded() and vim.bo[bufnr].modified and write_changes and not left_unsaved then
+    ok_write = M.write_buffer(path, bufnr, cfg)
+  end
+  checkpoint.wrote(path, list)
+  if not ok_write then
+    return 0,
+      file_spots,
+      skipped,
+      Err.write_error("failed to write " .. vim.fn.fnamemodify(path, ":."))
+  end
+  local still_unsaved = left_unsaved and loaded() and vim.bo[bufnr].modified
+  return still_unsaved and 0 or 1, file_spots, skipped, nil
 end
 
 --- Apply replacements to the matched buffers, bottom-up, with guards.
@@ -418,7 +449,7 @@ end
 ---@param new_text string
 ---@param write_changes boolean
 ---@param cfg RP_Config|nil
----@param on_done? fun(files: integer, spots: integer, errors: RP_Error[])
+---@param on_done? fun(files: integer, spots: integer, errors: RP_Error[], paths: string[]) # paths: the files counted
 ---@param on_error? fun(err: string) # A chunk raised: called instead of `on_done` (async path only).
 ---@return integer files, integer spots, RP_Error[] errors
 ---@see replacer.lsp_rename.try_rename_batch
@@ -435,9 +466,14 @@ function M.apply_matches(items, old, new_text, write_changes, cfg, on_done, on_e
   local files, spots, skipped_total = 0, 0, 0
   ---@type RP_Error[]
   local errors = {}
+  ---@type string[]
+  local counted_paths = {}
 
-  local function tally(counted, s, sk, err)
+  local function tally(path, counted, s, sk, err)
     files = files + counted
+    if counted > 0 then
+      counted_paths[#counted_paths + 1] = path
+    end
     spots = spots + s
     skipped_total = skipped_total + sk
     if err then
@@ -458,11 +494,11 @@ function M.apply_matches(items, old, new_text, write_changes, cfg, on_done, on_e
   -- would only add latency with no visible indicator (150ms delay guard).
   if type(on_done) ~= "function" or #paths <= APPLY_CHUNK_SIZE then
     for _, path in ipairs(paths) do
-      tally(apply_one(path, by_path[path], old, new_text, write_changes, cfg))
+      tally(path, apply_one(path, by_path[path], old, new_text, write_changes, cfg))
     end
     finish_reporting()
     if on_done then
-      on_done(files, spots, errors)
+      on_done(files, spots, errors, counted_paths)
     end
     return files, spots, errors
   end
@@ -482,7 +518,7 @@ function M.apply_matches(items, old, new_text, write_changes, cfg, on_done, on_e
   local function deliver()
     finish_reporting()
     delivered = true
-    on_done(files, spots, errors)
+    on_done(files, spots, errors, counted_paths)
   end
 
   local function step()
@@ -496,7 +532,7 @@ function M.apply_matches(items, old, new_text, write_changes, cfg, on_done, on_e
 
     local last = math.min(i + APPLY_CHUNK_SIZE, total)
     for j = i + 1, last do
-      tally(apply_one(paths[j], by_path[paths[j]], old, new_text, write_changes, cfg))
+      tally(paths[j], apply_one(paths[j], by_path[paths[j]], old, new_text, write_changes, cfg))
     end
     i = last
 
@@ -532,7 +568,7 @@ function M.apply_matches(items, old, new_text, write_changes, cfg, on_done, on_e
       on_error(err)
     elseif not delivered then
       delivered = true
-      on_done(files, spots, errors)
+      on_done(files, spots, errors, counted_paths)
     end
   end
   run_step = guarded_step

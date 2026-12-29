@@ -102,11 +102,17 @@ return {
       note = "and in b.txt, which % does not name: a rename, not a text replace; altNames is another word",
     },
     { expect = [[_G.asked == 1]], note = "the server was asked" },
-    { wait = [[_G.noted("1 spot(s) in 1 file(s)")]], note = "the result" },
+    {
+      wait = [[_G.noted("1 spot(s) in 2 file(s)")]],
+      note = "the result, with the file of the rename",
+    },
+    {
+      expect = [[_G.get("a.txt") == "ü neuName = 1\n" and _G.get("b.txt") == "use neuName, altNames\n"]],
+      note = "both files are written, b.txt was not open",
+    },
 
     {
-      lua = [[vim.cmd("silent wall")
-      for _, c in ipairs(vim.lsp.get_clients()) do c:stop(true) end
+      lua = [[for _, c in ipairs(vim.lsp.get_clients()) do c:stop(true) end
       vim.cmd.edit("c.txt")
       _G.notes = {}]],
       note = "no server any more",

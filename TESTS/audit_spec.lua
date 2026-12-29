@@ -73,6 +73,14 @@ end
 
 local pass, fail = 0, 0
 
+-- checkpoints and history go into a throwaway data folder
+local real_stdpath, data_dir = vim.fn.stdpath, vim.fn.tempname()
+vim.fn.mkdir(data_dir, "p")
+---@diagnostic disable-next-line: duplicate-set-field
+vim.fn.stdpath = function(what)
+  return what == "data" and data_dir or real_stdpath(what)
+end
+
 ---One case in a fresh folder, with the default config and what was notified in `said`.
 ---@param name string
 ---@param body fun()
@@ -389,7 +397,10 @@ end)
 it("checkpoint: undo does not count a file it could not write", function()
   local checkpoint = require("replacer.checkpoint")
   local path = write_file("k.txt", ("foo %s\n"):format(("x"):rep(100)))
-  local id = assert(checkpoint.create({ hit(path, 1, 0, "foo") }))
+  local items = { hit(path, 1, 0, "foo") }
+  local id = assert(checkpoint.create(items))
+  write_file("k.txt", "bar\n") -- the apply
+  checkpoint.wrote(path, items)
   with_full_disk(function()
     eq(0, (checkpoint.undo(id)))
   end)

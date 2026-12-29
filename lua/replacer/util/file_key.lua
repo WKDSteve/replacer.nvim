@@ -20,6 +20,13 @@ function M.of(name)
   return require("lib.nvim.fs.normkey")(name)
 end
 
+--- `of` for a table index: the spelling where the file is not to be looked at.
+---@param name string
+---@return string
+function M.id(name)
+  return M.of(name) or vim.fs.normalize(name, { expand_env = false })
+end
+
 --- Remember the file `name` as it is now. The returned function says whether a path is that file, also when the file is
 --- gone by then: the folder alone is enough, where a link to a file could not be followed any more.
 ---@param name string

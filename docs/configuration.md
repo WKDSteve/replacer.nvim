@@ -112,6 +112,8 @@ verbatim rather than raising.
 | `result` | `%d spot(s) in %d file(s)` | spots, files |
 | `no_matches` | `no matches found` | — |
 | `lsp_held` | `--lsp: %d spot(s) left alone, the server's rename may have changed them already: %s` | spots, files |
+| `lsp_refused` | `--lsp: %d spot(s) left alone in %s, the rename was not applied: %s` | spots, files, reasons |
+| `lsp_unsaved` | `--lsp: renamed but not saved, %d file(s): %s` | files, names |
 | `surround_prompt` | `Surround with: ` | — |
 | `surround_cancelled` | `Surround: cancelled (no delimiter)` | — |
 | `surround_file_gone` | `Surround: the buffer it was asked for was closed or renamed, nothing replaced (delimiter: %s)` | delimiter |
@@ -151,7 +153,7 @@ require("replacer").setup({
 
 | Event | `ctx` | Notes |
 | --- | --- | --- |
-| `before_apply` | `{ path, matches, new_text }` | Returning `false` skips this file |
+| `before_apply` | `{ path, matches, new_text }` | Returning `false` skips this file; with `--lsp` the whole rename that reaches it |
 | `after_apply` | `{ path, spots, skipped }` | — |
 | `before_write` | `{ path, bufnr }` | Only when `write_changes` is on |
 | `after_write` | `{ path, bufnr, ok }` | `ok` is false on a failed write |

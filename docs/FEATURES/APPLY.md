@@ -47,10 +47,23 @@ prompts go on with the remaining files. No prompt opens over the open picker.
 ## Checkpoint + undo
 
 `--checkpoint` snapshots every about-to-be-touched file before an ALL apply
-(`--all`, or applying all or several matches in the picker);
+(`--all`, or applying all or several matches in the picker; with `--lsp` also a
+single one, because the rename may reach other files);
 `:ReplaceUndo[!] [id]` restores files from that snapshot (most recent when
-`[id]` is omitted). A file changed since the replace is left alone unless `!`. The snapshot is taken right before the first write: a run
-answered with "no" or "Quit" leaves no checkpoint.
+`[id]` is omitted). A file changed since the replace is left alone unless `!`,
+and so is a file the run is not known to have changed. The snapshot is taken
+right before the first write: a run answered with "no" or "Quit" leaves no
+checkpoint, and neither does one that replaced nothing (every file refused or
+skipped): its checkpoint is removed. An ALL run has one checkpoint, also with
+`--confirm-per-file` and its pickers; in the picker every apply has its own.
+
+A file is kept as its bytes on disk and, when its buffer had unsaved changes, as
+the text of the buffer. `:ReplaceUndo` brings back both: the old bytes on disk,
+and your unsaved changes as unsaved changes in the buffer (which is opened again
+if it was closed). When you saved them yourself after the replace, they stay
+saved, without the replacement. A file that did not exist before the replace is
+not deleted: it gets the text from before. A snapshot that cannot be read is
+named.
 
 - **Module:** `checkpoint.lua` (`M.create`, `M.list`, `M.undo`,
   `M.register`)
@@ -78,6 +91,33 @@ supports rename; always falls back to a plain text edit otherwise. A match that
 is only part of a longer name (`foo` in `foobar`) is a plain text edit, too.
 Nothing is ever renamed twice: a match the server's edit may have changed
 already is left alone and reported (`lsp_held`).
+
+The rename also reaches files the search did not name. They are treated like
+the files of a text replace: `safe_mode` and `before_apply` are asked for each
+of them, `--checkpoint` snapshots them before the first change, and they are
+written. Three things are particular to a rename:
+
+- **One refusal stops the symbol.** Before anything is changed, every file of
+  the rename is checked. When one may not be changed, the symbol is renamed in
+  none, and its matches are not replaced as text either. That is the case when
+  `safe_mode` or `before_apply` refuses it, when it is read-only, when it
+  changed after the server was asked, when the old name is not where the server
+  wants to rename (it knows an older text), when the server replaces more than the
+  old name (`foo-bar` or `$foo` as a whole), and when the edits overlap those of
+  another symbol. The message (`lsp_refused`) names the file and the reason.
+  So a server that renames the symbol in another spelling elsewhere (`my-comp`
+  beside `MyComp`) is refused, too.
+  Other symbols of the run are still renamed. A write that fails later all the
+  same (a full disk, a locked file) does not take the other files back: it is
+  reported, and `:ReplaceUndo` restores them.
+- **Unsaved work is not written.** A buffer that had unsaved changes before gets
+  the rename but is not saved; the message `lsp_unsaved` names it, and the
+  closing line does not count it.
+  `:ReplaceUndo` takes the rename out of the buffer again and does not write the
+  file, unless you have saved it since.
+- **No file operations.** A rename for which the server also wants to rename,
+  create or delete files is not applied, because `:ReplaceUndo` could not take
+  it back. `vim.lsp.buf.rename()` does it.
 
 - **Module:** `lsp_rename.lua` (`M.looks_like_identifier`,
   `M.try_rename_batch`)

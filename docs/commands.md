@@ -228,8 +228,8 @@ Of the flags of `:Replace` it acts on `--dry`, `--all`, `--hidden` and
 | `:ReplaceUndo[!] [id]` | Restore files from a `--checkpoint` snapshot. Most recent when `[id]` is omitted; `<Tab>` completes existing ids. A file changed since the replace is left alone unless `!` |
 
 `--checkpoint` snapshots every file that `:Replace!`, the picker's apply-all or an apply of several marked entries is
-about to touch
-(byte-exact, buffer content preferred over disk; a single entry taken in the picker makes none) into
+about to touch (the bytes on disk, and beside them the unsaved text of its buffer; a single entry taken in the picker
+makes none, except with `--lsp`, where the rename may reach other files) into
 `stdpath("data")/replacer/checkpoints/<id>/`. It is a plain file snapshot,
 not a git stash, so it never touches unrelated uncommitted work.
 
