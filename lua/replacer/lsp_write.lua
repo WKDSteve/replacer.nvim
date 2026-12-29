@@ -13,6 +13,9 @@ local M = {}
 ---@field bufnr integer
 ---@field spots integer     # how many edits the server makes in it
 ---@field matches RP_Match[] # those of the search that lie in it, may be empty
+---@field unfit boolean|nil  # the server's answer cannot be applied to it
+---@field operated boolean|nil # the server creates, renames or deletes it
+---@field fits fun(): boolean # loads it; false: it does not hold the text the edit was made for
 
 ---@internal
 --- The files as they are shown to the user: the first five, relative to the current folder.
@@ -35,7 +38,7 @@ end
 ---@internal
 ---@param cfg RP_Config
 ---@param key string
----@param files RP_LspFile[]
+---@param files { path: string }[]
 ---@return nil
 local function warn(cfg, key, files)
   if #files > 0 then
@@ -58,20 +61,14 @@ function M.around(cfg, write_changes, chosen)
     before = function(files, new_text)
       local refused, kept, left_out = {}, {}, {}
       for _, file in ipairs(files) do
-        local ok = apply.safe_mode_allows(file.path, cfg)
+        local ok = not file.unfit
+          and apply.safe_mode_allows(file.path, cfg)
           and hooks.run(
             "before_apply",
             { path = file.path, matches = file.matches, new_text = new_text },
             cfg
           )
-        if ok and vim.api.nvim_buf_is_valid(file.bufnr) then
-          -- the edit was computed on the text of the buffer: one that is older than its file must not be written
-          local tick = vim.api.nvim_buf_get_changedtick(file.bufnr)
-          apply.refresh_from_disk(file.bufnr)
-          ok = vim.api.nvim_buf_is_valid(file.bufnr)
-            and vim.api.nvim_buf_get_changedtick(file.bufnr) == tick
-        end
-        if ok then
+        if ok and file.fits() then
           kept[#kept + 1] = file
         else
           refused[file.key] = true
@@ -87,9 +84,12 @@ function M.around(cfg, write_changes, chosen)
 
     -- Writes what the server changed. An edit that raised on the way (`broken`) is not written: what it reached is
     -- not known, so the user is told which files to look at.
-    after = function(files, broken)
+    after = function(files, broken, operated)
       local unsaved, beyond = {}, {}
       for _, file in ipairs(files) do
+        if file.operated then
+          checkpoint.touched(file.path, chosen)
+        end
         if vim.api.nvim_buf_is_valid(file.bufnr) and vim.bo[file.bufnr].modified then
           checkpoint.touched(file.path, chosen)
           if not broken then
@@ -112,6 +112,7 @@ function M.around(cfg, write_changes, chosen)
         end
       end
       warn(cfg, "lsp_unsaved", unsaved)
+      warn(cfg, "lsp_operated", operated)
       if #beyond > 0 then
         local messages = require("replacer.messages")
         messages.info(cfg, messages.fmt(cfg, "lsp_beyond", #beyond, M.names(beyond)))
