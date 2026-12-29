@@ -19,6 +19,10 @@
 -- lazy.nvim-managed clone is frequently older than the working checkout, and
 -- testing against a stale lib.nvim gives misleading failures.
 
+-- Not in the template: the throwaway folders of a script that is started directly, and the data folder from before.
+local here = debug.getinfo(1, "S").source:sub(2):gsub("\\", "/"):match("^(.*)/[^/]+$") or "."
+local own_dirs = dofile(here .. "/own_dirs.lua")
+
 ---@return string|nil lib_nvim_root  Absolute, normalized path, or nil if not found.
 local function add_lib_nvim()
   -- Built by appending, not as a literal: an unset $LIB_NVIM_PATH would put a
@@ -33,7 +37,7 @@ local function add_lib_nvim()
     candidates[#candidates + 1] = vim.env.LIB_NVIM_DIR
   end
   candidates[#candidates + 1] = vim.fn.getcwd() .. "/../lib.nvim"
-  candidates[#candidates + 1] = vim.fn.stdpath("data") .. "/lazy/lib.nvim"
+  candidates[#candidates + 1] = own_dirs.data .. "/lazy/lib.nvim"
 
   for _, path in ipairs(candidates) do
     -- Normalize first: the sibling candidate contains a ".." segment and the

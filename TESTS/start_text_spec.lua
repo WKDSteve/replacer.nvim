@@ -1,5 +1,7 @@
 -- A start of a program that is not there names it, not the placeholder path lib.nvim starts it as.
 
+local this_file = debug.getinfo(1, "S").source:sub(2):gsub("\\", "/")
+dofile((this_file:match("^(.*)/[^/]+$") or ".") .. "/own_dirs.lua")
 vim.opt.rtp:prepend(vim.fn.getcwd())
 for _, dep in ipairs({ vim.env.LIB_NVIM_DIR or "", vim.fn.getcwd() .. "/../lib.nvim" }) do
   if dep ~= "" and vim.fn.isdirectory(dep) == 1 then

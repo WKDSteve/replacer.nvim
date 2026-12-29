@@ -40,6 +40,14 @@ child editor (`env_allow`). `$PICKERS_NVIM_PATH` follows the same pattern for
 `refine_wiring.lua` (resolved inline there, not via a shared helper -- it is
 soft, not hard).
 
+A script can also be started directly from the repository's root
+(`nvim -l TESTS/<suite>.lua`). It then uses throwaway data, state, cache and
+config folders: `own_dirs.lua` sets them, `resolve_lib_nvim.lua` loads it, and
+a script without that helper has to load it itself before it loads replacer.
+`spec_coverage.lua` fails when one does not.
+`minimal_init.lua` runs nothing and leaves the folders as they are: an editor
+started with it by hand writes where it always does.
+
 See `.github/workflows/ci.yml` for the CI call.
 
 ## Suites (CI-run)
@@ -91,6 +99,8 @@ See `.github/workflows/ci.yml` for the CI call.
   as scope offers the rename.
 - `spec_coverage.lua` — every script under `TESTS/` is matched by
   `spec_pattern` of `.testing.lua` (or is a listed helper, which must not be).
+- `own_dirs_spec.lua` — a script started directly writes nothing into the data,
+  state, cache and config folders of whoever runs it.
 - `refine_wiring.lua` — `replacer.pickers.common`'s `without()` and the
   `pickers.refine` handle (`new_refine()`) stacked path/content filters.
 - `config_merge.lua` — `replacer.config`/`replacer.config.DEFAULTS`: every
@@ -163,8 +173,8 @@ See `.github/workflows/ci.yml` for the CI call.
 
 ## Present but not run by CI
 
-- `resolve_lib_nvim.lua` / `resolve_ui_nvim.lua` — shared `dofile()` helpers,
-  not test files themselves.
+- `resolve_lib_nvim.lua` / `resolve_ui_nvim.lua` / `own_dirs.lua` — shared
+  `dofile()` helpers, not test files themselves.
 - `health_debug.lua` — a pre-existing standalone diagnostic script
   (`:lua require('test.health_debug').diagnose()` style), never wired into
   `.github/workflows/ci.yml`. Left as-is; its real assertions now live in

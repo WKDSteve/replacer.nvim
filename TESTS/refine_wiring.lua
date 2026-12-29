@@ -37,7 +37,8 @@ do
   end
   cands[#cands + 1] = vim.fn.getcwd() .. "/.deps/pickers.nvim"
   cands[#cands + 1] = vim.fn.getcwd() .. "/../pickers.nvim"
-  cands[#cands + 1] = vim.fn.stdpath("data") .. "/lazy/pickers.nvim"
+  local own_dirs = dofile((this:match("^(.*)/[^/]+$") or ".") .. "/own_dirs.lua")
+  cands[#cands + 1] = own_dirs.data .. "/lazy/pickers.nvim"
   for _, p in ipairs(cands) do
     local norm = vim.fs.normalize(p)
     if vim.fn.isdirectory(norm .. "/lua/pickers") == 1 then

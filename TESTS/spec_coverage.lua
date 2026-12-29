@@ -2,7 +2,9 @@
 -- testing.nvim runner (a `spec_pattern` of `.testing.lua` matches it) or is
 -- a known non-test helper. The scripts carry no `_spec` suffix, so a new one
 -- is silently never run unless it is added to `spec_pattern`; this script
--- turns that into a red run.
+-- turns that into a red run. A script that loads replacer without the
+-- throwaway folders of own_dirs.lua is one too: started directly it would
+-- write into the data folder of whoever runs it.
 -- Run:  nvim -l TESTS/spec_coverage.lua
 
 -- absolute: `nvim -l TESTS/x.lua` reports a relative source
@@ -14,6 +16,7 @@ local root = vim.fn.fnamemodify(dir, ":h")
 -- "Present but not run by CI").
 local NOT_SPECS = {
   ["minimal_init.lua"] = true,
+  ["own_dirs.lua"] = true,
   ["resolve_lib_nvim.lua"] = true,
   ["resolve_ui_nvim.lua"] = true,
   ["health_debug.lua"] = true,
@@ -64,6 +67,25 @@ for _, name in ipairs(names) do
     check(rel .. " is a helper and not run as a spec", not is_spec(rel))
   else
     check(rel .. " is matched by spec_pattern", is_spec(rel))
+  end
+end
+
+-- called inside a running editor, whose folders it must leave alone; it writes nothing
+local NO_OWN_DIRS = { ["health_debug.lua"] = true }
+
+for _, name in ipairs(names) do
+  local code = vim.tbl_filter(function(line)
+    return not line:match("^%s*%-%-")
+  end, vim.fn.readfile(dir .. "/" .. name))
+  local text = table.concat(code, "\n")
+  local loads = text:find("require%(?%s*[\"']replacer[\"'.]")
+  if loads and not NO_OWN_DIRS[name] then
+    -- resolve_lib_nvim.lua and resolve_ui_nvim.lua load own_dirs.lua; some scripts put these names together
+    local own = text:find("own_dirs.lua", 1, true) or text:find("resolve_", 1, true)
+    check(
+      "TESTS/" .. name .. " has its own data folder before it loads replacer",
+      own ~= nil and own < loads
+    )
   end
 end
 

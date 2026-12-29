@@ -32,12 +32,8 @@ for _, dep in ipairs({ "lib.nvim", "ui.nvim" }) do
     vim.env[var] = sibling
   end
 end
--- nothing of the person's own setup: state and caches go to a temp folder
-local scratch = vim.fn.tempname():gsub("\\", "/")
-vim.fn.mkdir(scratch, "p")
-for _, var in ipairs({ "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME" }) do
-  vim.env[var] = scratch
-end
+-- nothing of the person's own setup
+dofile(here .. "/own_dirs.lua")
 
 local KEY = "gR"
 local LABEL = "Replace in this file or folder"
@@ -77,7 +73,6 @@ end
 local registry_ok, registry = pcall(require, "lib.nvim.tree.registry")
 if not (registry_ok and type(registry.get) == "function") then
   T.na("this lib.nvim has no tree registry: the action of replacer.nvim was not run")
-  vim.fn.delete(scratch, "rf")
   T.finish()
   return
 end
@@ -188,5 +183,4 @@ T.close_floats()
 require("replacer.integrations.tree").unregister()
 T.eq("after unregister the action is gone", registry.get("action", "replacer.replace"), nil)
 T.eq("no dialog nobody expected", T.unanswered, 0)
-vim.fn.delete(scratch, "rf")
 T.finish()

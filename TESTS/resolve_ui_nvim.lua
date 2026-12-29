@@ -20,6 +20,10 @@
 -- the working checkout, and testing against a stale ui.nvim gives misleading
 -- failures.
 
+-- the throwaway folders of a script that is started directly, and the data folder from before
+local here = debug.getinfo(1, "S").source:sub(2):gsub("\\", "/"):match("^(.*)/[^/]+$") or "."
+local own_dirs = dofile(here .. "/own_dirs.lua")
+
 ---@return string|nil ui_nvim_root  Absolute, normalized path, or nil if not found.
 local function add_ui_nvim()
   local candidates = {}
@@ -32,7 +36,7 @@ local function add_ui_nvim()
     candidates[#candidates + 1] = vim.env.UI_NVIM_DIR
   end
   candidates[#candidates + 1] = vim.fn.getcwd() .. "/../ui.nvim"
-  candidates[#candidates + 1] = vim.fn.stdpath("data") .. "/lazy/ui.nvim"
+  candidates[#candidates + 1] = own_dirs.data .. "/lazy/ui.nvim"
 
   for _, path in ipairs(candidates) do
     local norm = vim.fs.normalize(path)
