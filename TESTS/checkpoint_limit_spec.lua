@@ -269,7 +269,7 @@ do
   local ids = start(4, 2)
   local unlink = uv.fs_unlink
   uv.fs_unlink = function(path, ...)
-    if path:find(ids[1], 1, true) then
+    if path:find(ids[1] .. "/manifest.json", 1, true) then
       return nil, "EACCES"
     end
     return unlink(path, ...)
