@@ -1,4 +1,4 @@
--- Headless test: the one question of `--lsp` before anything is changed, and the checkpoint of the run.
+-- Headless test: the one question of `--lsp` before anything is changed, and the checkpoint that is always made.
 -- A rename that does what was asked for asks nothing; a "no" leaves disk, buffers and checkpoints as they were.
 -- Run:  nvim -l TESTS/lsp_rename_ask_spec.lua
 
@@ -203,7 +203,7 @@ local function rename(p, result, opts)
     lsp = true,
     confirm_all = true,
     confirm_wide_scope = false,
-    checkpoint = true,
+    checkpoint = false,
     write_changes = true,
   }, opts.cfg or {}))
   local engine = require("replacer.pickers.engine")
@@ -467,14 +467,14 @@ do
   check("changed while the question was open: named", heard("left out", "a2.txt", "c.txt"), said)
 end
 
--- the checkpoint
+-- the checkpoint, with the option off
 do
   local p = project()
   rename(p, answer(p))
   local older = p
   p = project()
   rename(p, answer(p))
-  check("the run renames", texts(p) == "x x x x", texts(p))
+  check("a run without --checkpoint renames", texts(p) == "x x x x", texts(p))
   checkpoint.undo()
   check("undo brings back every file of the run", texts(p) == "- - - -", texts(p))
   check("undo leaves the run before it alone", texts(older) == "x x x x", texts(older))
@@ -483,11 +483,16 @@ do
   rename(
     p,
     answer(p),
-    { cfg = { confirm_all = false, hooks = {
-      before_apply = function()
-        return false
-      end,
-    } } }
+    {
+      cfg = {
+        confirm_all = false,
+        hooks = {
+          before_apply = function()
+            return false
+          end,
+        },
+      },
+    }
   )
   check("a run that may change nothing makes none", #checkpoint.list() == count)
   local create = checkpoint.create

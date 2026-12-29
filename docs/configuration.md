@@ -56,7 +56,7 @@ a config change — see [commands.md](commands.md).
 | `confirm_all` | boolean | `true` | Confirm before replacing every match at once (`<C-a>`, `--all`, and `<CR>` in the picker after `<M-a>` or with every entry marked). With `false`, `<M-a>` then `<CR>` writes all of them without a question, in both pickers. In Telescope's normal mode every write asks, whatever this is set to. Also lets `--lsp` ask before a rename that would do more or less than was asked for, see [APPLY.md](FEATURES/APPLY.md#soft-lsp-driven-rename) |
 | `confirm_wide_scope` | boolean | `false` | Extra confirmation for a non-buffer (cwd/dir) ALL apply |
 | `confirm_per_file` | boolean | `false` | ALL-mode: ask All/Skip/Only-some/Quit per file. **Supersedes** `confirm_all` and `confirm_wide_scope` when enabled |
-| `checkpoint` | boolean | `false` | ALL-mode: snapshot every touched file first, for `:ReplaceUndo` |
+| `checkpoint` | boolean | `false` | ALL-mode: snapshot every touched file first, for `:ReplaceUndo`. With `lsp` this is always done, also for a single entry of the picker |
 | `safe_mode` | boolean | `false` | Skip read-only, oversized and binary files instead of touching them |
 | `max_file_size` | integer | `5 * 1024 * 1024` | Bytes. Only enforced while `safe_mode` is on |
 | `skip_binary` | boolean | `true` | Only enforced while `safe_mode` is on |

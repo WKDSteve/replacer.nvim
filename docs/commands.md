@@ -69,7 +69,7 @@ default off for this run, except `--dry`, `--all`, `--to-quickfix` and
 | `--max-filesize=<bytes>` | Override the safe-mode size threshold for this run |
 | `--confirm-per-file` | ALL-mode (`:Replace!`) only: ask All/Skip/Only-some/Quit per file. The picker's apply-all does not ask per file |
 | `--checkpoint` | Snapshot every touched file before `:Replace!`, the picker's apply-all or a marked apply, for `:ReplaceUndo` |
-| `--lsp` | Try an LSP rename for identifier-shaped matches, falling back to plain text |
+| `--lsp` | Try an LSP rename for identifier-shaped matches, falling back to plain text. Always makes a checkpoint |
 | `--also-rename-file` | Single-file scope only: offer to rename the file itself the same way |
 
 `<Tab>` completes at every slot — scope keywords, every flag name at a bare
@@ -229,9 +229,11 @@ Of the flags of `:Replace` it acts on `--dry`, `--all`, `--hidden` and
 
 `--checkpoint` snapshots every file that `:Replace!`, the picker's apply-all or an apply of several marked entries is
 about to touch
-(byte-exact, buffer content preferred over disk; a single entry taken in the picker makes none) into
+(byte-exact, buffer content preferred over disk; a single entry taken in the picker makes none, unless `--lsp` is on) into
 `stdpath("data")/replacer/checkpoints/<id>/`. It is a plain file snapshot,
 not a git stash, so it never touches unrelated uncommitted work.
+With `--lsp` a snapshot is always made, whatever `checkpoint` says. Old ones are never deleted: remove folders you no
+longer need yourself.
 
 `--type`, `--glob` and `--exclude` also hold for a file that is named as the scope, although ripgrep itself would search
 it.
