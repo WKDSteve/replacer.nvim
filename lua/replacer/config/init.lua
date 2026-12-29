@@ -108,8 +108,15 @@ local function normalize(opts, issues, defaults)
     opts.progress_style = style
   end
 
-  if opts.checkpoint_max_entries == false then
+  -- What a limit deletes is gone: a value that is none (-1 is meant as "unlimited") must not end up as the default.
+  local limit = opts.checkpoint_max_entries
+  if limit == false then
     opts.checkpoint_max_entries = 0 -- no limit
+  elseif limit ~= nil and (type(limit) ~= "number" or limit < 0 or limit ~= math.floor(limit)) then
+    issues[#issues + 1] = ("option 'checkpoint_max_entries' must be a whole number >= 0 or false, got %s -- no checkpoint is deleted until it is corrected"):format(
+      vim.inspect(limit)
+    )
+    opts.checkpoint_max_entries = 0
   end
   for _, key in ipairs(WHOLE_NUMBERS) do
     local v = opts[key]

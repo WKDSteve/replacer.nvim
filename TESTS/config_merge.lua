@@ -58,14 +58,19 @@ do
       r.checkpoint_max_entries == 0
     )
   end
-  for _, bad in ipairs({ -1, 2.5, "ten", true }) do
+  -- not the default as for the other options: that would delete what nobody can bring back
+  for _, bad in ipairs({ -1, 2.5, 0 / 0, -math.huge, "50", true, {} }) do
     local r = config.resolve({ checkpoint_max_entries = bad })
     check(
-      "checkpoint_max_entries: " .. tostring(bad) .. " is rejected",
-      r.checkpoint_max_entries == 50,
+      "checkpoint_max_entries: " .. vim.inspect(bad) .. " deletes nothing",
+      r.checkpoint_max_entries == 0,
       r.checkpoint_max_entries
     )
   end
+  check(
+    "checkpoint_max_entries: math.huge is no limit",
+    config.resolve({ checkpoint_max_entries = math.huge }).checkpoint_max_entries >= 2 ^ 53
+  )
   check(
     "DEFAULTS: keymaps.replace_and_reopen == <C-r>",
     DEFAULTS.keymaps.replace_and_reopen == "<C-r>"
