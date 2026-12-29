@@ -47,8 +47,9 @@ return {
     { wait = [[_G.rows_with("4/4 (0)") == 1 and _G.rows_with("6 foo item6") == 1]] },
     { input = "<Tab>" },
     { wait = [[_G.rows_with("4/4 (1)") == 1]] },
-    { input = "zzzz" },
-    { wait = [[_G.rows_with("0/4 (1)") == 1]] },
+    -- one key, and then the emptied preview: fzf 0.44 can hang on a key typed before that (replace-fzf-mark-all)
+    { input = "z" },
+    { wait = [[_G.rows_with("0/4 (1)") == 1 and _G.rows_with("6 foo item6") == 0]] },
     { steady = 1500, timeout = 10000 },
     { input = "<C-r>" },
     { wait = [[not _G.floating()]] },

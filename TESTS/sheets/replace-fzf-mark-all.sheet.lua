@@ -1,5 +1,7 @@
 -- `<M-a>` (fzf-lua's "toggle-all") then `<CR>` in the real fzf-lua picker writes every match at once: with
 -- `confirm_all` it asks first, with the dialog of `<C-a>`. A reported skip without fzf-lua or fzf.
+-- The query is one that matches a row after each of its keys: on "no match" fzf-lua has fzf run a command to empty the
+-- preview, and fzf 0.44 can hang for good on a key that arrives meanwhile (junegunn/fzf#3516).
 return {
   id = "replacer.replace-fzf-mark-all",
   title = "replacer.nvim: fzf <M-a> then <CR> asks before it writes everything",
@@ -58,13 +60,13 @@ return {
       wait = [[_G.rows_with("6/6 (0)") == 1 and _G.rows_with("6 foo item6") == 1 and vim.fn.mode() == "t"]],
       note = "list and preview",
     },
-    { input = "!item1" },
-    { wait = [[_G.rows_with("5/6 (0)") == 1]] },
+    { input = "2 | 3" },
+    { wait = [[_G.rows_with("2/6 (0)") == 1]] },
     { input = "<M-a>" },
-    { wait = [[_G.rows_with("5/6 (5)") == 1]] },
+    { wait = [[_G.rows_with("2/6 (2)") == 1]] },
     { input = "<CR>" },
     {
-      wait = [[_G.rows_with("Apply 5 marked spot(s) across 1 file(s)?") == 1]],
+      wait = [[_G.rows_with("Apply 2 marked spot(s) across 1 file(s)?") == 1]],
       note = "<M-a> over what a query shows asks too",
     },
     { input = "n" },
