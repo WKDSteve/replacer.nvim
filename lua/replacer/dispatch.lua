@@ -139,6 +139,9 @@ local function make_applier(request, cfg, single_file, tally, finish, gate)
         require("replacer.lsp_write").around(cfg, write_changes, chosen)
       )
       if not ok_lsp then
+        -- the first line: what follows is a traceback, if anything
+        local why = tostring(lsp_renamed):match("^[^\n]*")
+        notify.warn(require("replacer.messages").fmt(cfg, "lsp_failed", why))
         lsp_renamed, fallback, held = {}, {}, chosen
       end
       warn_held(held or {}, cfg)

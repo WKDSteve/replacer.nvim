@@ -1075,6 +1075,7 @@ config.quiet = true (warnings/errors always show): >lua
     lsp_left_out          files --lsp was kept out of                files, names
     lsp_unsaved           files --lsp changed and did not write      files, names
     lsp_beyond            files it renamed in beside those found     files, names
+    lsp_failed            the --lsp rename raised an error          error
     lsp_operated          files it created, renamed or deleted      files, names
     surround_prompt       "Surround with: "                          -
     surround_cancelled    "Surround: cancelled (no delimiter)"       -
