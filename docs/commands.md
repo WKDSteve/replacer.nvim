@@ -237,6 +237,7 @@ With `--lsp` a snapshot is always made, whatever `checkpoint` says.
 The newest 50 are kept (`checkpoint_max_entries`; `0` or `false` for no limit). **When a new one is complete, the oldest
 beyond that are deleted for good**, `:ReplaceUndo <id>` then says "not found". One made less than two hours ago is never
 deleted, since another Neovim may still be writing to it: after many replaces in a row there can be more for a while.
+With an invalid value nothing is deleted until it is corrected.
 Anything in the folder that replacer did not make is left alone and not counted, and so are checkpoints of early versions,
 whose id ends in four digits instead of six. `:checkhealth replacer` shows how many there are.
 

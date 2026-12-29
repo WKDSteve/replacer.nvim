@@ -132,7 +132,7 @@ local function make_applier(request, cfg, single_file, tally, finish, gate)
     end
     gate.saved = gate.items ~= nil
     if cfg.lsp then
-      require("replacer.checkpoint").before_rename(gate.items or chosen)
+      require("replacer.checkpoint").before_rename(cfg, gate.items or chosen)
     elseif gate.items then -- the pickers have made theirs
       require("replacer.checkpoint").before_apply(cfg, gate.items)
     end

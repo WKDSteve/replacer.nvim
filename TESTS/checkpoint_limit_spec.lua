@@ -142,6 +142,47 @@ do
   end
 end
 
+-- a value that is none: nothing is deleted, and that is said
+do
+  for _, bad in ipairs({ -1, 2.5, "50", true }) do
+    local ids = start(60, nil)
+    config.setup({ checkpoint = true, checkpoint_max_entries = bad })
+    local name = "invalid " .. vim.inspect(bad)
+    check(
+      name .. ": setup() says that nothing is deleted",
+      heard("no checkpoint is deleted until it is corrected") == 1,
+      said
+    )
+    apply()
+    check(name .. ": nothing is deleted", left(ids) == ("x"):rep(60), left(ids))
+    local lines = {}
+    local function line(msg)
+      lines[#lines + 1] = tostring(msg)
+    end
+    local health = vim.health
+    vim.health = { start = line, ok = line, info = line, warn = line, error = line }
+    pcall(require("replacer.health").check)
+    vim.health = health
+    local text = table.concat(lines, "\n")
+    check(
+      name .. ": :checkhealth shows it",
+      text:find("no checkpoint is deleted until it is corrected", 1, true) ~= nil
+        and text:find("Checkpoints: 61, limit: none", 1, true) ~= nil,
+      text
+    )
+  end
+  -- one run with a value of its own
+  for _, own in ipairs({ -1, 0, false }) do
+    local ids = start(5, 2)
+    vim.fn.writefile({ "foo" }, file)
+    checkpoint.before_apply(
+      config.resolve({ checkpoint_max_entries = own }),
+      { { id = 1, path = file, lnum = 1, col0 = 0, old = "foo", line = "foo" } }
+    )
+    check(tostring(own) .. " for one run: nothing is deleted", left(ids) == "xxxxx", left(ids))
+  end
+end
+
 -- a new one that did not get written
 do
   local ids = start(5, 2)
