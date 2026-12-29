@@ -488,6 +488,25 @@ do
   check("edits in another scheme: left out", both_renamed(p) and heard("left out", "jdt:"), said)
 end
 
+-- an error on the way is said, and nothing is replaced as text behind it
+do
+  local p = project()
+  local lsp = require("replacer.lsp_rename")
+  local real = lsp.try_rename_batch
+  lsp.try_rename_batch = function()
+    error("out of cheese\nsecond line")
+  end
+  local spots = rename(p, answer(p))
+  lsp.try_rename_batch = real
+  check("an error: it is said", heard("--lsp: the rename failed", "out of cheese"), said)
+  check("an error: the first line of it", not heard("second line"), said)
+  check(
+    "an error: the match is left alone and named",
+    read(p.a) == "foo = 1\n" and spots == 0 and heard("left alone", "a.txt"),
+    { read(p.a), said }
+  )
+end
+
 vim.fn.stdpath = stdpath
 vim.fn.delete(tmp, "rf")
 print(("%d passed, %d failed"):format(pass, fail))
