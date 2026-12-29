@@ -286,7 +286,7 @@ If the problems persist, collect the following info:
 ```
 
 **GitHub Issue Template:**
-```markdown
+````markdown
 ## Problem Description
 "spot(s) skipped" warnings for all matches
 
@@ -313,7 +313,7 @@ require("replacer").setup({
 1. Create file with: "Müller test Müller"
 2. :Replace "Müller" "Mueller" %
 3. See skip warnings
-```
+````
 
 ---
 
