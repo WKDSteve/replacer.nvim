@@ -378,16 +378,17 @@ local function prune(limit)
 end
 
 ---@internal
+---@param cfg RP_Config|nil  # of the run, else what `setup()` got
 ---@return integer  # 0: no limit
-local function limit_of_config()
-  local limit = require("replacer.config").get().checkpoint_max_entries
+local function limit_of(cfg)
+  local limit = (cfg or require("replacer.config").get()).checkpoint_max_entries
   return type(limit) == "number" and limit or 0
 end
 
 --- How many checkpoints there are, and how many are kept.
 ---@return integer count, integer limit  # 0: no limit
 function M.usage()
-  return #own_ids(), limit_of_config()
+  return #own_ids(), limit_of()
 end
 
 --------------------------------------------------------------------------------
@@ -402,20 +403,21 @@ end
 ---@return nil
 function M.before_apply(cfg, items)
   if cfg.checkpoint and not cfg.lsp then
-    M.before_rename(items)
+    M.before_rename(cfg, items)
   end
 end
 
 --- The snapshot before an apply with `--lsp`, whatever the option says: the server changes files nobody chose.
+---@param cfg RP_Config
 ---@param items RP_Match[]
 ---@return nil
-function M.before_rename(items)
+function M.before_rename(cfg, items)
   local ok, id = pcall(M.create, items, true)
   if ok and id then
     notify.info(string.format("checkpoint '%s' created — :ReplaceUndo to revert", id))
     -- the apply goes on whatever comes of this
     pcall(function()
-      prune(limit_of_config())
+      prune(limit_of(cfg))
     end)
   else
     notify.warn("failed to create a checkpoint — proceeding without one")

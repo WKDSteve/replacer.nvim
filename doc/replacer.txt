@@ -715,12 +715,14 @@ checkpoint_max_entries~
     Type: integer or false
     Default: 50
 
-    How many checkpoints are kept; 0 or false: no limit. When a new one is
-    complete, the oldest beyond this are deleted FOR GOOD, |:ReplaceUndo| can
-    not bring them back. One made less than two hours ago is never deleted,
-    since another Neovim may still be writing to it, so there can be more for
-    a while. Anything in the folder that replacer did not make is left alone
-    and not counted. |:checkhealth| replacer shows how many there are.
+    How many checkpoints are kept; 0 or false: no limit. An invalid value (-1,
+    "50") is reported, and nothing is deleted until it is corrected. When a
+    new one is complete, the oldest beyond this are deleted FOR GOOD,
+    |:ReplaceUndo| can not bring them back. One made less than two hours ago
+    is never deleted, since another Neovim may still be writing to it, so
+    there can be more for a while. Anything in the folder that replacer did
+    not make is left alone and not counted. |:checkhealth| replacer shows how
+    many there are.
 
                                                      *replacer-config-hooks*
 hooks~
