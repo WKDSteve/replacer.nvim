@@ -1023,8 +1023,10 @@ The server may rename in files the search did not find. All of its files
 are treated like those of a text replace: safe_mode and a before_apply hook
 can keep the server out of one, they are written, and a checkpoint holds
 them for |:ReplaceUndo| (not what the server itself creates, renames or
-deletes). Files left out, left unsaved, or not found by the search are
-named. See lua/replacer/lsp_rename.lua and lua/replacer/lsp_write.lua.
+deletes, which is named). A file that is not the one the server read (changed
+meanwhile, or not on disk) is left out as well. Files left out, left unsaved,
+or not found by the search are named. See lua/replacer/lsp_rename.lua and
+lua/replacer/lsp_write.lua.
 
                                                        *replacer-streaming*
 Streaming Collection~
@@ -1073,6 +1075,7 @@ config.quiet = true (warnings/errors always show): >lua
     lsp_left_out          files --lsp was kept out of                files, names
     lsp_unsaved           files --lsp changed and did not write      files, names
     lsp_beyond            files it renamed in beside those found     files, names
+    lsp_operated          files it created, renamed or deleted      files, names
     surround_prompt       "Surround with: "                          -
     surround_cancelled    "Surround: cancelled (no delimiter)"       -
     surround_file_gone    the buffer was closed or renamed meanwhile delimiter

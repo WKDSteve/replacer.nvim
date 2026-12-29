@@ -87,6 +87,17 @@ local function is_whole_identifier(match, line)
 end
 
 ---@internal
+--- The match is where it was found. With an unsaved line above, another word stands there: the server would rename that.
+---@param match RP_Match
+---@param bufnr integer
+---@return boolean
+local function in_place(match, bufnr)
+  local line = vim.api.nvim_buf_get_lines(bufnr, match.lnum - 1, match.lnum, false)[1] or ""
+  return line:sub(match.col0 + 1, match.col0 + #match.old) == match.old
+    and require("replacer.apply").same_line(match.line, line)
+end
+
+---@internal
 --- The match stood as a whole word in the line it was found in and is part of a longer one now: an earlier rename of
 --- this run (per file, or out of a picker) has reached it, `foo` is the start of `foox`.
 ---@param match RP_Match
@@ -123,24 +134,48 @@ local function server_column(line, col0, encoding)
 end
 
 ---@internal
---- Ask the server for the edit that renames `match`; nothing is applied here.
---- Always calls `on_edit` exactly once, with nil for "fall back to plain text".
----@param match RP_Match
----@param new_text string
----@param on_edit fun(found: { edit: table, client: table }|nil)
----@return nil
-local function request_edit(match, new_text, on_edit)
-  if not M.looks_like_identifier(match.old) or not M.looks_like_identifier(new_text) then
-    return on_edit(nil)
+--- The byte at which column `character` of the server starts, the end of the line when it is shorter.
+---@param line string
+---@param character integer
+---@param encoding string
+---@return integer col0
+local function byte_column(line, character, encoding)
+  if encoding == "utf-8" then
+    return math.min(character, #line)
   end
+  local units, col0 = 0, 0
+  while units < character and col0 < #line do
+    local size = vim.str_utf_end(line, col0 + 1) + 1
+    units = units + ((encoding == "utf-16" and size == 4) and 2 or 1)
+    col0 = col0 + size
+  end
+  return col0
+end
 
+---@internal
+--- The buffer of the file of `match`, loaded and as the file is now.
+---@param match RP_Match
+---@return integer|nil bufnr
+local function open(match)
   local ok_add, bufnr = pcall(vim.fn.bufadd, match.path)
   if not ok_add or not bufnr or bufnr == 0 then
-    return on_edit(nil)
+    return nil
   end
   require("replacer.apply").refresh_from_disk(bufnr)
   pcall(vim.fn.bufload, bufnr)
-  if not vim.api.nvim_buf_is_loaded(bufnr) then
+  return vim.api.nvim_buf_is_loaded(bufnr) and bufnr or nil
+end
+
+---@internal
+--- Ask the server for the edit that renames `match`; nothing is applied here.
+--- Always calls `on_edit` exactly once, with nil for "fall back to plain text".
+---@param match RP_Match
+---@param bufnr integer|nil  # its buffer (`open`), nil when the server is not to be asked
+---@param new_text string
+---@param on_edit fun(found: { edit: table, client: table }|nil)
+---@return nil
+local function request_edit(match, bufnr, new_text, on_edit)
+  if not bufnr or not vim.api.nvim_buf_is_loaded(bufnr) then
     return on_edit(nil)
   end
 
@@ -191,12 +226,20 @@ end
 ---@param found { edit: table }[]
 ---@return table edit
 ---@return table<string, table[]> by_file  # `file_key` -> the text edits of that file
----@return { key: string, bufnr: integer|nil }[] files  # one for each of the first entries of `edit`
+---@return { key: string, bufnr: integer|nil, unfit: boolean|nil }[] files  # one for each of the first entries of `edit`
+---@return { change: table, unfit: boolean|nil }[] operations  # one for each of the entries of `edit` behind them
 local function merge_edits(found)
   local seen, keys, buffers = {}, {}, {}
   local by_file, files, operations = {}, {}, {}
+  local file_of = {}
 
-  local function add(uri, edits)
+  -- the server wants to be asked first ("outside of the workspace"): there is no such question here
+  local function to_confirm(answer, id)
+    local annotation = id and (answer.changeAnnotations or {})[id]
+    return annotation and annotation.needsConfirmation == true
+  end
+
+  local function add(answer, uri, edits, version)
     if #edits == 0 then
       return
     end
@@ -210,9 +253,21 @@ local function merge_edits(found)
     end
     if not by_file[key] then
       by_file[key] = {}
-      files[#files + 1] = { key = key, uri = uri, bufnr = buffers[key] }
+      file_of[key] = { key = key, uri = uri, bufnr = buffers[key] }
+      files[#files + 1] = file_of[key]
+    end
+    if
+      type(version) == "number"
+      and version > 0
+      and buffers[key]
+      and (vim.lsp.util.buf_versions[buffers[key]] or 0) > version
+    then
+      file_of[key].unfit = true -- made for an older text
     end
     for _, e in ipairs(edits) do
+      if to_confirm(answer, e.annotationId) then
+        file_of[key].unfit = true
+      end
       local from, to = e.range.start, e.range["end"]
       local id =
         table.concat({ key, from.line, from.character, to.line, to.character, e.newText }, "|")
@@ -229,15 +284,16 @@ local function merge_edits(found)
         local id = vim.inspect(change)
         if not seen[id] then
           seen[id] = true
-          operations[#operations + 1] = change
+          operations[#operations + 1] =
+            { change = change, unfit = to_confirm(f.edit, change.annotationId) }
         end
       else
-        add(change.textDocument.uri, change.edits)
+        add(f.edit, change.textDocument.uri, change.edits, change.textDocument.version)
       end
     end
     if not f.edit.documentChanges then
       for uri, edits in pairs(f.edit.changes or {}) do
-        add(uri, edits)
+        add(f.edit, uri, edits)
       end
     end
   end
@@ -248,7 +304,90 @@ local function merge_edits(found)
     changes[#changes + 1] =
       { textDocument = { uri = file.uri, version = 0 }, edits = vim.deepcopy(by_file[file.key]) }
   end
-  return { documentChanges = vim.list_extend(changes, operations) }, by_file, files
+  for _, operation in ipairs(operations) do
+    changes[#changes + 1] = operation.change
+  end
+  return { documentChanges = changes }, by_file, files, operations
+end
+
+---@internal
+--- Whether two lists hold the same edits.
+---@param a table[]
+---@param b table[]
+---@return boolean
+local function same_edits(a, b)
+  if #a ~= #b then
+    return false
+  end
+  for _, e in ipairs(a) do
+    local twin = false
+    for _, other in ipairs(b) do
+      twin = twin or vim.deep_equal(e, other)
+    end
+    if not twin then
+      return false
+    end
+  end
+  return true
+end
+
+---@internal
+--- Two edits of one file reach into each other: the second one would hit what the first one wrote.
+---@param edits table[]
+---@return boolean
+local function overlap(edits)
+  local function before(a, b)
+    return a.line < b.line or (a.line == b.line and a.character < b.character)
+  end
+  local sorted = {}
+  for i, e in ipairs(edits) do
+    sorted[i] = { start = e.range.start, ["end"] = e.range["end"], index = i }
+  end
+  -- at one place the order of the answer counts: insertions, then what is replaced there
+  table.sort(sorted, function(a, b)
+    return before(a.start, b.start) or (not before(b.start, a.start) and a.index < b.index)
+  end)
+  for i = 2, #sorted do
+    if before(sorted[i].start, sorted[i - 1]["end"]) then
+      return true
+    end
+  end
+  return false
+end
+
+---@internal
+--- Every edit that writes the new name does so over the old one (which may stand in quotes or behind a sigil). Where
+--- it does not, the file is not the one the server read.
+---@param bufnr integer
+---@param edits table[]
+---@param encoding string
+---@param new_text string
+---@param olds table<string, boolean>  # the searched names, in lower case
+---@return boolean
+local function over_old_name(bufnr, edits, encoding, new_text, olds)
+  for _, e in ipairs(edits) do
+    local from, to = e.range.start, e.range["end"]
+    local empty = from.line == to.line and from.character == to.character
+    if e.newText == new_text and not empty then
+      local line = from.line == to.line
+          and vim.api.nvim_buf_get_lines(bufnr, from.line, from.line + 1, false)[1]
+        or ""
+      local text = line
+        :sub(
+          byte_column(line, from.character, encoding) + 1,
+          byte_column(line, to.character, encoding)
+        )
+        :lower()
+      local found = false
+      for old in pairs(olds) do
+        found = found or text:find(old, 1, true) ~= nil
+      end
+      if not found then
+        return false
+      end
+    end
+  end
+  return true
 end
 
 ---@internal
@@ -300,12 +439,66 @@ local function files_of(plans, items, places)
           bufnr = file.bufnr,
           spots = 0,
           matches = {},
+          edits = plan.by_file[file.key],
+          encoding = plan.encoding,
+          unfit = overlap(plan.by_file[file.key]),
         }
         by_key[file.key] = known
         files[#files + 1] = known
+        known.spots = #known.edits
+      elseif known then
+        -- two servers know the file: the edits of the second one are the same, or nobody can say what comes out
+        plan.skip[file.key] = true
+        known.unfit = known.unfit
+          or known.encoding ~= plan.encoding
+          or not same_edits(known.edits, plan.by_file[file.key])
       end
       if known then
-        known.spots = known.spots + #plan.by_file[file.key]
+        known.unfit = known.unfit or file.unfit
+      end
+    end
+  end
+
+  -- What is there already and is renamed, deleted or emptied by the server is a file of the rename, too.
+  for _, plan in ipairs(plans) do
+    for _, operation in ipairs(plan.operations) do
+      local change = operation.change
+      local overwrite = (change.options or {}).overwrite == true
+      operation.keys = {}
+      for _, name in ipairs({ "uri", "oldUri", "newUri" }) do
+        local path = change[name] and require("lib.nvim.uri").to_fname(change[name])
+        local stat = path and (vim.uv or vim.loop).fs_stat(path)
+        local key = path and (require("replacer.util.file_key").of(path) or path)
+        operation.keys[#operation.keys + 1] = key
+        operation.path = operation.path or path
+        if stat and change.kind == "create" and not overwrite then
+          operation.moot = true -- Neovim would empty the file
+        end
+        if stat and name == "newUri" and not overwrite then
+          operation.skipped = true -- by Neovim, which says so
+        end
+        local lost = change.kind == "delete" or (name ~= "oldUri" and overwrite)
+        if stat and (lost or name == "oldUri") or operation.unfit then
+          local known = by_key[key]
+          if not known then
+            local is_file = stat ~= nil and stat.type == "file"
+            known = {
+              key = key,
+              path = path,
+              bufnr = is_file and vim.fn.bufadd(path) or -1,
+              spots = 0,
+              matches = {},
+              edits = {},
+              encoding = plan.encoding,
+              unfit = lost and not is_file, -- a folder is in no checkpoint
+            }
+            by_key[key] = known
+            files[#files + 1] = known
+          end
+          known.operated = true
+          known.lost = known.lost or lost
+          known.unfit = known.unfit or operation.unfit
+        end
       end
     end
   end
@@ -320,26 +513,77 @@ local function files_of(plans, items, places)
 end
 
 ---@internal
---- Take the files `refused` names out of the edit of `plan`.
+--- Whether the file `file` holds the text the server's edit was made for. Loads it.
+---@param file table
+---@param ticks table<integer, integer>  # what the buffers held when the server was asked
+---@param new_text string
+---@param olds table<string, boolean>
+---@return boolean
+local function fits(file, ticks, new_text, olds)
+  local bufnr = file.bufnr
+  if file.unfit or (file.spots > 0 and not vim.api.nvim_buf_is_valid(bufnr)) then
+    return false
+  end
+  if vim.api.nvim_buf_is_valid(bufnr) and vim.api.nvim_buf_is_loaded(bufnr) then
+    -- one that is older than its file must not be written
+    require("replacer.apply").refresh_from_disk(bufnr)
+    if
+      not vim.api.nvim_buf_is_valid(bufnr)
+      or (ticks[bufnr] and vim.api.nvim_buf_get_changedtick(bufnr) ~= ticks[bufnr])
+      or (file.lost and vim.bo[bufnr].modified)
+    then
+      return false
+    end
+  end
+  if file.spots == 0 then
+    return true
+  end
+  -- a new file with a match may never have been written, any other one has to be there
+  if #file.matches == 0 and not (vim.uv or vim.loop).fs_stat(file.path) then
+    return false
+  end
+  pcall(vim.fn.bufload, bufnr)
+  return vim.api.nvim_buf_is_loaded(bufnr)
+    and over_old_name(bufnr, file.edits, file.encoding, new_text, olds)
+end
+
+---@internal
+--- Take the files `refused` names out of the edit of `plan`, with what the server does to them as files.
 ---@param plan table
 ---@param refused table<string, boolean>
----@return nil
+---@return { path: string }[] operated  # the files that are still created, renamed or deleted
 local function leave_out(plan, refused)
-  local kept = {}
+  local kept, operated = {}, {}
   for i, change in ipairs(plan.edit and plan.edit.documentChanges or {}) do
-    local file = plan.files[i]
-    if not (file and refused[file.key]) then
-      kept[#kept + 1] = change
+    local file, operation = plan.files[i], plan.operations[i - #plan.files]
+    if file then
+      if not refused[file.key] and not plan.skip[file.key] then
+        kept[#kept + 1] = change
+      end
+    else
+      local out = operation.unfit or operation.moot
+      for _, key in ipairs(operation.keys) do
+        for other in pairs(refused) do
+          out = out or key == other or vim.startswith(other, key .. "/") -- in a folder
+        end
+      end
+      if not out then
+        kept[#kept + 1] = change
+        if not operation.skipped then
+          operated[#operated + 1] = { path = operation.path }
+        end
+      end
     end
   end
   if plan.edit then
     plan.edit.documentChanges = kept
   end
+  return operated
 end
 
 ---@class RP_LspAround
 ---@field before fun(files: RP_LspFile[], new_text: string): table<string, boolean> # the keys of the files to leave out
----@field after fun(files: RP_LspFile[], broken: boolean) # once the edit is in the buffers
+---@field after fun(files: RP_LspFile[], broken: boolean, operated: { path: string }[]) # once the edit is in the buffers
 
 local track_ns = vim.api.nvim_create_namespace("replacer.lsp_rename")
 
@@ -370,10 +614,30 @@ function M.try_rename_batch(items, new_text, timeout_ms, around)
     return true
   end, items)
 
+  -- What the server is asked about, and what its answer is for: a buffer that is another one by then is left alone.
+  local buffers, ticks, olds = {}, {}, {}
+  items = vim.tbl_filter(function(it)
+    if M.looks_like_identifier(it.old) and M.looks_like_identifier(new_text) then
+      local bufnr = open(it)
+      if bufnr and not in_place(it, bufnr) then
+        fallback[#fallback + 1] = it -- the text replace leaves it alone and says so
+        return false
+      end
+      buffers[it] = bufnr
+      olds[it.old:lower()] = true
+    end
+    return true
+  end, items)
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_loaded(bufnr) then
+      ticks[bufnr] = vim.api.nvim_buf_get_changedtick(bufnr)
+    end
+  end
+
   local pending, closed = #items, false
   local found = {}
   for i, it in ipairs(items) do
-    request_edit(it, new_text, function(answer)
+    request_edit(it, buffers[it], new_text, function(answer)
       if not closed then
         found[i] = answer
         pending = pending - 1
@@ -405,12 +669,14 @@ function M.try_rename_batch(items, new_text, timeout_ms, around)
 
   local plans = {}
   for _, client in ipairs(order) do
-    local ok, edit, by_file, files = pcall(merge_edits, groups[client])
+    local ok, edit, by_file, files, operations = pcall(merge_edits, groups[client])
     plans[#plans + 1] = {
       client = client,
       edit = ok and edit or nil,
       by_file = ok and by_file or {},
       files = ok and files or {},
+      operations = ok and operations or {},
+      skip = {},
       encoding = client.offset_encoding or "utf-16",
       changes = ok and (#edit.documentChanges > 0),
     }
@@ -451,11 +717,21 @@ function M.try_rename_batch(items, new_text, timeout_ms, around)
   end
 
   local files, refused = files_of(plans, items, places), {}
+  for _, file in ipairs(files) do
+    file.fits = function()
+      return fits(file, ticks, new_text, olds)
+    end
+  end
   if around and #files > 0 then
     refused = around.before(files, new_text)
-    for _, plan in ipairs(plans) do
-      leave_out(plan, refused)
+  elseif not around then
+    for _, file in ipairs(files) do
+      refused[file.key] = not file.fits() or nil
     end
+  end
+  local operated = {}
+  for _, plan in ipairs(plans) do
+    vim.list_extend(operated, leave_out(plan, refused))
   end
 
   local broken = false -- an edit that raised on the way: what it reached is not known
@@ -466,12 +742,13 @@ function M.try_rename_batch(items, new_text, timeout_ms, around)
     end
   end
 
-  if around and #files > 0 then
+  if around and #files + #operated > 0 then
     around.after(
       vim.tbl_filter(function(file)
         return not refused[file.key]
       end, files),
-      broken
+      broken,
+      operated
     )
   end
 
@@ -490,8 +767,10 @@ function M.try_rename_batch(items, new_text, timeout_ms, around)
     local p = places[i]
     if not p then
       fallback[#fallback + 1] = it
-    elseif refused[p.key] then -- luacheck: ignore 542
-      -- left as it is, `around` has said so
+    elseif refused[p.key] then
+      if not around then -- which would have said so
+        held[#held + 1] = it
+      end
     elseif p.met == "renamed" and not broken then
       lsp_renamed[#lsp_renamed + 1] = it
     elseif p.met or doubtful[p.key] or (broken and (p.known or p.answered)) then

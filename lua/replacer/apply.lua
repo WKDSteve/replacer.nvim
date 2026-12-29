@@ -266,6 +266,14 @@ local function line_key(line)
   return (line:match("^[^\n]*"):gsub("\r$", ""))
 end
 
+--- Whether `line` is still the line a match was found in (`found`; empty when that is not known).
+---@param found string|nil
+---@param line string
+---@return boolean
+function M.same_line(found, line)
+  return (found or "") == "" or line_key(line) == line_key(found)
+end
+
 --- Write a changed buffer, with the write hooks around it.
 ---@param path string
 ---@param bufnr integer
@@ -358,8 +366,7 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
     local seg = line:sub(s + 1, e)
 
     -- The text at the spot is not enough: with an unsaved line above, another line holds it here.
-    local moved = (it.line or "") ~= "" and line_key(found_line) ~= line_key(it.line)
-    if seg == old_text and not moved then
+    if seg == old_text and M.same_line(it.line, found_line) then
       local repl = effective_new_text(old_text, new_text, cfg, old, found_line, s)
       local ok_set = repl ~= nil
         and pcall(vim.api.nvim_buf_set_text, bufnr, row, s, row, e, vim.split(repl, "\r?\n"))

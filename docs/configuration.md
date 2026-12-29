@@ -115,6 +115,7 @@ verbatim rather than raising.
 | `lsp_left_out` | `--lsp: %d file(s) left out of the rename: %s` | files, names |
 | `lsp_unsaved` | `--lsp: %d file(s) changed and not written: %s` | files, names |
 | `lsp_beyond` | `--lsp: the server also renamed in %d file(s) the search did not find: %s` | files, names |
+| `lsp_operated` | `--lsp: the server also created, renamed or deleted %d file(s), :ReplaceUndo may not take that back: %s` | files, names |
 | `surround_prompt` | `Surround with: ` | — |
 | `surround_cancelled` | `Surround: cancelled (no delimiter)` | — |
 | `surround_file_gone` | `Surround: the buffer it was asked for was closed or renamed, nothing replaced (delimiter: %s)` | delimiter |
