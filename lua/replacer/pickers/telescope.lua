@@ -64,7 +64,7 @@ end
 ---@param items RP_Match[]
 ---@param new_text string
 ---@param cfg RP_Config            -- receives _old_len optionally (we cast below)
----@param apply_func fun(items: RP_Match[], new_text: string, write_changes: boolean, on_result?: fun(files: integer, spots: integer))
+---@param apply_func fun(items: RP_Match[], new_text: string, write_changes: boolean, on_result?: fun(files: integer, spots: integer, cancelled?: boolean))
 ---@param rstate? { original?: RP_Match[], handle?: table|false, on_close?: fun(), query?: string }  session state, threaded across reopens (on_close: see pickers.common "Session end signal"; query: the prompt text a reopen starts with)
 ---@return nil
 local function run(items, new_text, cfg, apply_func, rstate)
@@ -344,28 +344,32 @@ local function run(items, new_text, cfg, apply_func, rstate)
             rstate.original,
             new_text,
             cfg.write_changes,
-            function(files, spots)
+            function(files, spots, cancelled)
+              if cancelled then
+                common.session_result(rstate, cfg)(files, spots, true)
+                return
+              end
               common.notify_result(files, spots, cfg)
+
+              local remaining = {} ---@type RP_Match[]
+              for _, other in ipairs(items) do
+                if other.id ~= it.id then
+                  remaining[#remaining + 1] = other
+                end
+              end
+              if #remaining == 0 then
+                notify.info("no more matches")
+                common.session_end(rstate)
+                return
+              end
+              -- Drop the applied match from the full set too, so a later "clear
+              -- filters" cannot bring it back.
+              rstate.original = common.without(rstate.original, it.id)
+              vim.schedule(function()
+                run(remaining, new_text, cfg, apply_func, rstate)
+              end)
             end
           )
-
-          local remaining = {} ---@type RP_Match[]
-          for _, other in ipairs(items) do
-            if other.id ~= it.id then
-              remaining[#remaining + 1] = other
-            end
-          end
-          if #remaining == 0 then
-            notify.info("no more matches")
-            common.session_end(rstate)
-            return
-          end
-          -- Drop the applied match from the full set too, so a later "clear
-          -- filters" cannot bring it back.
-          rstate.original = common.without(rstate.original, it.id)
-          vim.schedule(function()
-            run(remaining, new_text, cfg, apply_func, rstate)
-          end)
         end
 
         -- The session goes on in the reopened picker (or ends above).

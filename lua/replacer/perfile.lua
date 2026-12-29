@@ -44,9 +44,9 @@ end
 ---@param items RP_Match[]
 ---@param new_text string
 ---@param write_changes boolean
----@param apply_func fun(items: RP_Match[], new_text: string, write_changes: boolean, on_result?: fun(files: integer, spots: integer))
----@param on_pick_file fun(items: RP_Match[], on_close: fun())   # "Only some": open a picker scoped to this file; call on_close once that picker session is over
----@param on_done fun(files: integer, spots: integer)  # called once the loop ends (Quit/<Esc> or all files seen); the totals count only perfile's own "All" applies
+---@param apply_func fun(items: RP_Match[], new_text: string, write_changes: boolean, on_result?: fun(files: integer, spots: integer, cancelled?: boolean))
+---@param on_pick_file fun(items: RP_Match[], on_close: fun(cancelled?: boolean))   # "Only some": open a picker scoped to this file; call on_close once that picker session is over
+---@param on_done fun(files: integer, spots: integer, cancelled?: boolean)  # called once the loop ends (Quit/<Esc> or all files seen); the totals count only perfile's own "All" applies
 function M.run(items, new_text, write_changes, apply_func, on_pick_file, on_done)
   local by_path, paths = group_by_path_sorted(items)
   local total_files, total_spots = 0, 0
@@ -71,9 +71,13 @@ function M.run(items, new_text, write_changes, apply_func, on_pick_file, on_done
         if choice == "All" then
           -- apply_func may apply asynchronously (wide file set); advance the
           -- per-file loop only once it has settled so the totals are accurate.
-          apply_func(list, new_text, write_changes, function(f, s)
+          apply_func(list, new_text, write_changes, function(f, s, cancelled)
             total_files = total_files + f
             total_spots = total_spots + s
+            if cancelled then -- a "no" to the question of `--lsp` is one to the run
+              on_done(total_files, total_spots, true)
+              return
+            end
             step(i + 1)
           end)
           return
@@ -88,11 +92,15 @@ function M.run(items, new_text, write_changes, apply_func, on_pick_file, on_done
           -- the review go on with the remaining files (UI-05: the choice
           -- for this file must not take the independent rest with it).
           local resumed = false
-          on_pick_file(list, function()
+          on_pick_file(list, function(cancelled)
             if resumed then
               return
             end
             resumed = true
+            if cancelled then
+              on_done(total_files, total_spots, true)
+              return
+            end
             step(i + 1)
           end)
           return
