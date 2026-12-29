@@ -65,7 +65,7 @@ check(
 
 buf = fresh()
 vim.bo[buf].modifiable = false
-vim.cmd("Anonymize")
+pcall(vim.cmd, "Anonymize") -- the error is told as a message, which headless raises
 check(
   "a buffer that cannot be changed stays",
   lines(buf)[1]:find("jane", 1, true) ~= nil,
