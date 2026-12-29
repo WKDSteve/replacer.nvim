@@ -486,6 +486,13 @@ do
   local p = project()
   rename(p, answer(p, change("jdt://contents/A.class", { edit(0, 3) })))
   check("edits in another scheme: left out", both_renamed(p) and heard("left out", "jdt:"), said)
+  p = project()
+  rename(p, answer(p, { kind = "no such operation" }))
+  check(
+    "an unknown operation: the unsaved files are named, nothing raises on the way",
+    heard("not written", "a.txt", "b.txt") and not heard("rename failed"),
+    said
+  )
 end
 
 -- an error on the way is said, and nothing is replaced as text behind it
