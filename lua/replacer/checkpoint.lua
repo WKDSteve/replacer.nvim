@@ -267,7 +267,7 @@ function M.before_apply(cfg, items)
   end
 end
 
---- The snapshot before an apply with `--lsp`.
+--- The snapshot before an apply with `--lsp`, whatever the option says: the server changes files nobody chose.
 ---@param items RP_Match[]
 ---@return nil
 function M.before_rename(items)
