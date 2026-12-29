@@ -224,12 +224,11 @@ local function safe_mode_skip_reason(path, cfg)
   return nil
 end
 
----@internal
 --- Read a buffer without unsaved edits again when its file has changed on disk. The
 --- matches were found in the file as it is now; writing the older buffer back would
 --- undo what another program has changed in it since.
 ---@param bufnr integer
-local function refresh_from_disk(bufnr)
+function M.refresh_from_disk(bufnr)
   if not vim.api.nvim_buf_is_loaded(bufnr) or vim.bo[bufnr].modified then
     return
   end
@@ -253,6 +252,14 @@ local function line_key(line)
   return (line:match("^[^\n]*"):gsub("\r$", ""))
 end
 
+--- Whether `line` is still the line a match was found in (`found`; empty when that is not known).
+---@param found string|nil
+---@param line string
+---@return boolean
+function M.same_line(found, line)
+  return (found or "") == "" or line_key(line) == line_key(found)
+end
+
 ---@internal
 --- Apply every match for one file, bottom-up, with guards. Extracted so the
 --- sync and chunked-async drivers below share exactly one implementation.
@@ -262,28 +269,31 @@ end
 ---@param new_text string
 ---@param write_changes boolean
 ---@param cfg RP_Config|nil
+---@param server RP_LspFile|nil  # what an LSP rename changes in this file, applied before the matches in `list`
 ---@return integer counted   # 1 when this file ends up modified (written or counted), else 0
 ---@return integer spots     # spots applied in this file
 ---@return integer skipped   # matches skipped in this file (stale / safe_mode / veto)
 ---@return RP_Error|nil err
-local function apply_one(path, list, old, new_text, write_changes, cfg)
+local function apply_one(path, list, old, new_text, write_changes, cfg, server)
+  -- everything replaced in this file, whoever does it: what the hooks and the checkpoint hear of
+  local all = server and vim.list_extend(vim.list_extend({}, server.matches), list) or list
   if cfg and cfg.safe_mode then
     local reason = safe_mode_skip_reason(path, cfg)
     if reason then
       notify.warn(
         string.format("safe_mode: skipping %s (%s)", vim.fn.fnamemodify(path, ":."), reason)
       )
-      return 0, 0, #list, nil
+      return 0, 0, #all, nil
     end
   end
 
   local proceed = require("replacer.hooks").run(
     "before_apply",
-    { path = path, matches = list, new_text = new_text },
+    { path = path, matches = all, new_text = new_text },
     cfg
   )
   if not proceed then
-    return 0, 0, #list, nil
+    return 0, 0, #all, nil
   end
 
   -- Resolve & load the buffer defensively.
@@ -291,10 +301,24 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
   if not ok_add or type(bufnr) ~= "number" or not vim.api.nvim_buf_is_valid(bufnr) then
     return 0, 0, 0, Err.write_error("cannot open buffer for " .. path)
   end
-  refresh_from_disk(bufnr)
+  M.refresh_from_disk(bufnr)
   pcall(vim.fn.bufload, bufnr)
   if not vim.api.nvim_buf_is_loaded(bufnr) then
     return 0, 0, 0, Err.write_error("cannot load " .. path)
+  end
+
+  local skipped, file_spots = 0, 0
+  if server then
+    local placed, why_not = require("replacer.lsp_rename").apply_file(server, bufnr, list)
+    if not placed then
+      return 0,
+        0,
+        0,
+        Err.write_error(
+          ("--lsp: %s left as it is, %s"):format(vim.fn.fnamemodify(path, ":."), why_not)
+        )
+    end
+    file_spots, skipped, list = #server.matches, #list - #placed, placed
   end
 
   -- Bottom-up so earlier edits do not shift later offsets.
@@ -305,7 +329,6 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
     return a.col0 > b.col0
   end)
 
-  local skipped, file_spots = 0, 0
   local no_groups = false
   -- The line of a row before its first replacement: the groups of a match are looked up
   -- there, because the ones to its right have changed the text after it by then.
@@ -325,8 +348,7 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
     local seg = line:sub(s + 1, e)
 
     -- The text at the spot is not enough: with an unsaved line above, another line holds it here.
-    local moved = (it.line or "") ~= "" and line_key(found_line) ~= line_key(it.line)
-    if seg == old_text and not moved then
+    if seg == old_text and M.same_line(it.line, found_line) then
       local repl = effective_new_text(old_text, new_text, cfg, old, found_line, s)
       local ok_set = repl ~= nil
         and pcall(vim.api.nvim_buf_set_text, bufnr, row, s, row, e, vim.split(repl, "\r?\n"))
@@ -349,13 +371,13 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
         vim.fn.fnamemodify(path, ":.")
       )
     )
-  elseif skipped > 0 and skipped >= #list * 0.5 then
+  elseif skipped > 0 and skipped >= #all * 0.5 then
     notify.warn(
       string.format(
         "%s: %d/%d spot(s) skipped — buffer may have changed; re-run :Replace",
         vim.fn.fnamemodify(path, ":."),
         skipped,
-        #list
+        #all
       )
     )
   end
@@ -390,7 +412,10 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
         cfg
       )
       if ok_write then
-        require("replacer.checkpoint").wrote(path, list)
+        require("replacer.checkpoint").wrote(path, all)
+        if server then
+          server.written = true
+        end
         return 1, file_spots, skipped, nil
       end
       return 0,
@@ -420,10 +445,15 @@ end
 ---@param cfg RP_Config|nil
 ---@param on_done? fun(files: integer, spots: integer, errors: RP_Error[])
 ---@param on_error? fun(err: string) # A chunk raised: called instead of `on_done` (async path only).
+---@param server_files? table<string, RP_LspFile> # What an LSP rename changes, by path: its files are taken like those of `items`.
 ---@return integer files, integer spots, RP_Error[] errors
----@see replacer.lsp_rename.try_rename_batch
-function M.apply_matches(items, old, new_text, write_changes, cfg, on_done, on_error)
+---@see replacer.lsp_rename.plan
+function M.apply_matches(items, old, new_text, write_changes, cfg, on_done, on_error, server_files)
   local by_path = group_by_path(items)
+  server_files = server_files or {}
+  for path in pairs(server_files) do
+    by_path[path] = by_path[path] or {}
+  end
 
   ---@type string[]
   local paths = {}
@@ -458,7 +488,7 @@ function M.apply_matches(items, old, new_text, write_changes, cfg, on_done, on_e
   -- would only add latency with no visible indicator (150ms delay guard).
   if type(on_done) ~= "function" or #paths <= APPLY_CHUNK_SIZE then
     for _, path in ipairs(paths) do
-      tally(apply_one(path, by_path[path], old, new_text, write_changes, cfg))
+      tally(apply_one(path, by_path[path], old, new_text, write_changes, cfg, server_files[path]))
     end
     finish_reporting()
     if on_done then
@@ -496,7 +526,8 @@ function M.apply_matches(items, old, new_text, write_changes, cfg, on_done, on_e
 
     local last = math.min(i + APPLY_CHUNK_SIZE, total)
     for j = i + 1, last do
-      tally(apply_one(paths[j], by_path[paths[j]], old, new_text, write_changes, cfg))
+      local path = paths[j]
+      tally(apply_one(path, by_path[path], old, new_text, write_changes, cfg, server_files[path]))
     end
     i = last
 

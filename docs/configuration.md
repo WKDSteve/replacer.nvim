@@ -112,6 +112,12 @@ verbatim rather than raising.
 | `result` | `%d spot(s) in %d file(s)` | spots, files |
 | `no_matches` | `no matches found` | — |
 | `lsp_held` | `--lsp: %d spot(s) left alone, the server's rename may have changed them already: %s` | spots, files |
+| `lsp_refused` | `--lsp: %d spot(s) left alone, the server's rename is not applied (%s): %s` | spots, reason, files |
+| `confirm_lsp` | `The rename of the language server also changes %d file(s) you did not choose: %s. Apply?` | count, files |
+| `lsp_reached` | `--lsp: the rename also changed %d file(s) you did not choose: %s` | count, files |
+| `lsp_unsaved` | `--lsp: %d renamed file(s) are not saved: %s` | count, files |
+| `lsp_own_changes` | `--lsp: your own unsaved changes were written together with the rename: %s` | files |
+| `lsp_incomplete` | `--lsp: the rename is incomplete, %d file(s) were left out: %s` | count, files |
 | `surround_prompt` | `Surround with: ` | — |
 | `surround_cancelled` | `Surround: cancelled (no delimiter)` | — |
 | `surround_file_gone` | `Surround: the buffer it was asked for was closed or renamed, nothing replaced (delimiter: %s)` | delimiter |

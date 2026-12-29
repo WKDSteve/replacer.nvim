@@ -951,7 +951,8 @@ picker, BEFORE any edit happens, so it can be undone: >vim
 Snapshots live under stdpath("data")/replacer/checkpoints/<id>/ (one
 directory per run, id is a sortable timestamp) as byte-exact copies — a
 loaded, modified-but-unsaved buffer is snapshotted from its buffer content,
-otherwise from disk. This is a plain file snapshot, NOT a git stash or temp
+otherwise from disk. With --lsp the files the language server changes are part
+of it. This is a plain file snapshot, NOT a git stash or temp
 branch: a stash would also scoop up unrelated uncommitted work-in-progress
 elsewhere in the same repository, which this plugin has no business doing.
 :ReplaceUndo restores the most recent checkpoint (or an explicit [id],
@@ -1017,8 +1018,25 @@ Genuinely best-effort: mixed results (some matches LSP-renamed, others
 plain-text) are normal and expected in one run. A match the server's edit
 may have changed already (its answer names no file the match can be found
 in, or the edit failed on the way) is not replaced as text, since that
-could rename it twice: a warning counts these and names the files. See
-lua/replacer/lsp_rename.lua.
+could rename it twice: a warning counts these and names the files.
+
+The files of the rename go the way of every replace: safe_mode, the hooks,
+the checkpoint with |:ReplaceUndo|, write_changes and the result message
+cover them, a file without a match of the search as well.
+  - Files you did not choose are named in a second question when questions
+    are on (confirm_all, confirm_wide_scope, --confirm-per-file). After a
+    single entry taken in the picker, and with questions off, they are named
+    in a message instead.
+  - Unsaved changes of your own in a renamed file are written with the
+    rename, as in every replace, and --lsp says so. In a file you did not
+    choose that needs the question; without one the rename is refused.
+  - A rename is refused before anything is changed, with the reason, when
+    the server also creates, renames or deletes files (:ReplaceUndo could
+    not take that back; use |vim.lsp.buf.rename()|), when a file has changed
+    since the server read it, or when it names no file on disk.
+  - A file that safe_mode, a before_apply hook or a write error keeps out is
+    named: the rename is incomplete then.
+See lua/replacer/lsp_rename.lua.
 
                                                        *replacer-streaming*
 Streaming Collection~
@@ -1064,6 +1082,15 @@ config.quiet = true (warnings/errors always show): >lua
     no_matches            "no matches found"                         -
     lsp_held              matches --lsp left alone, see
                           |replacer-soft-lsp-integration|              spots, files
+    lsp_refused           the server's rename is not applied         spots, reason,
+                                                                     files
+    confirm_lsp           "The rename of the language server also
+                          changes %d file(s) you did not choose:
+                          %s. Apply?"                                count, files
+    lsp_reached           files --lsp changed without a question     count, files
+    lsp_unsaved           renamed files that are not saved           count, files
+    lsp_own_changes       your unsaved changes were written, too     files
+    lsp_incomplete        files the rename had to leave out          count, files
     surround_prompt       "Surround with: "                          -
     surround_cancelled    "Surround: cancelled (no delimiter)"       -
     surround_file_gone    the buffer was closed or renamed meanwhile delimiter

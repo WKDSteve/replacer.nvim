@@ -1765,27 +1765,14 @@ do
   ---@diagnostic enable: missing-fields
 
   -- No LSP client is attached to this scratch file in the test sandbox, so
-  -- try_rename must fall back cleanly (no hang, no error) rather than
+  -- the plan must fall back cleanly (no hang, no error) rather than
   -- assume a client is present -- this is the single most important
   -- guarantee for a "soft" feature: normal operation must never regress
   -- when no LSP server is available.
-  local done, ok_result = false, nil
-  lsp_rename.try_rename(litem, "bar", function(ok)
-    done = true
-    ok_result = ok
-  end)
-  vim.wait(500, function()
-    return done
-  end, 10)
+  local lplan = lsp_rename.plan({ litem }, "bar", 500)
   check(
-    "lsp_rename: falls back (on_done(false)) with no attached client",
-    done and ok_result == false
-  )
-
-  local lsp_renamed, fallback = lsp_rename.try_rename_batch({ litem }, "bar", 500)
-  check(
-    "lsp_rename: try_rename_batch routes to fallback with no client",
-    #lsp_renamed == 0 and #fallback == 1
+    "lsp_rename: replaced as text with no attached client",
+    next(lplan.files) == nil and #lplan.text == 1 and #lplan.held == 0
   )
 
   -- End-to-end: cfg.lsp = true but no client attached -> normal plain-text

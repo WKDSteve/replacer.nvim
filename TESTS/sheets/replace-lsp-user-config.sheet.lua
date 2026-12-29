@@ -61,6 +61,13 @@ return {
         end
         return false
       end
+      _G.asks_further = function()
+        for _, w in ipairs(vim.api.nvim_list_wins()) do
+          local lines = vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w), 0, -1, false)
+          if table.concat(lines, " "):find("language server also changes", 1, true) then return true end
+        end
+        return false
+      end
       _G.has = function(rel, text)
         for _, b in ipairs(vim.api.nvim_list_bufs()) do
           if vim.api.nvim_buf_get_name(b):find(rel, 1, true) and vim.api.nvim_buf_is_loaded(b) then
@@ -92,6 +99,16 @@ return {
     },
     { wait = "_G.dialog()", timeout = 15000, note = "it asks once before it applies" },
     { keys = "y", note = "confirm the one spot" },
+    {
+      -- an installed replacer.nvim without the second question changes a.lua right away
+      wait = [[_G.asks_further() or _G.has("a.lua", "neuName")]],
+      timeout = 30000,
+      note = "it asks about b.lua, which % does not name",
+    },
+    {
+      lua = [[if _G.asks_further() then vim.api.nvim_input("y") end]],
+      note = "confirm that, too",
+    },
     {
       wait = [[_G.has("a.lua", "neuName")]],
       timeout = 30000,

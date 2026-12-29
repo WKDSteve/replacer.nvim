@@ -206,7 +206,7 @@ do
   check("the new name itself is no match", text == "xxxxfoo xxxxfoo", text)
 end
 
--- an edit that fails on the way: what it reached is not known
+-- an answer with something in it that is no edit: nothing of it is applied, and nothing is replaced as text instead
 do
   local line = "foo = 1"
   local path, bufnr = open(tmp .. "/real", { line })
@@ -221,8 +221,8 @@ do
       },
     }
   end)
-  check("a failed edit: not replaced a second time", text == "foox = 1", text)
-  check("a failed edit: it is said", warned ~= "", said)
+  check("an unknown operation: nothing is applied", text == line, text)
+  check("an unknown operation: it is said", warned ~= "", said)
 end
 
 -- file after file (--confirm-per-file), or spot after spot out of a picker: the first rename reached the second spot

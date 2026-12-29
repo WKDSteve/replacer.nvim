@@ -237,30 +237,34 @@ do
   local lsp_rename = require("replacer.lsp_rename")
   local items =
     { match(path, 3, "foo", line), match(path, 9, "foo", line), match(path, 15, "foo", line) }
-  local renamed, fallback = lsp_rename.try_rename_batch(items, "foox", 100)
+  local plan = lsp_rename.plan(items, "foox", 100)
   vim.uri, vim.uri_from_bufnr = uri_ns, uri_from_bufnr
   check("lsp: the URI comes from vim.uri where Neovim has it", old_calls == 0, old_calls)
   local got = vim.api.nvim_buf_get_lines(bufnr, 0, 1, false)[1]
+  check("lsp: asking the server changes nothing", got == line, got)
+  local apply = require("replacer.apply")
+  apply.apply_matches({}, "foo", "foox", false, {}, nil, nil, plan.files)
+  got = vim.api.nvim_buf_get_lines(bufnr, 0, 1, false)[1]
   check("lsp: a symbol with two matches is renamed once", got == "ä foox = foox + foobar", got)
   check(
     "lsp: asks in the server's columns, for whole identifiers only",
     vim.deep_equal(asked, { 2, 8 }),
     asked
   )
-  check(
-    "lsp: part of a longer name stays plain text",
-    #renamed == 2 and #fallback == 1,
-    { renamed, fallback }
-  )
+  check("lsp: part of a longer name stays plain text", #plan.renamed == 2 and #plan.text == 1, plan)
 
   vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { line })
   late = {}
-  fallback = select(2, lsp_rename.try_rename_batch({ items[1] }, "foox", 20))
+  plan = lsp_rename.plan({ items[1] }, "foox", 20)
   for _, answer in ipairs(late) do
     answer()
   end
   got = vim.api.nvim_buf_get_lines(bufnr, 0, 1, false)[1]
-  check("lsp: an answer after the timeout changes nothing", got == line and #fallback == 1, got)
+  check(
+    "lsp: an answer after the timeout changes nothing",
+    got == line and #plan.text == 1 and next(plan.files) == nil,
+    got
+  )
   vim.lsp.get_clients, vim.lsp.get_active_clients = get_clients, get_active
 end
 

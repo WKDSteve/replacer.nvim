@@ -79,10 +79,10 @@ end
 ---@internal
 --- The checkpoint the running apply belongs to: its folder, the snapshot name of every file, and the matches it
 --- was made for. Matching on the match tables keeps a later run without a checkpoint from claiming it.
----@type { dir: string, snapshots: table<string, string>, matches: table<RP_Match, boolean> }|nil
+---@type { dir: string, manifest: table[], snapshots: table<string, string>, matches: table<RP_Match, boolean>, used?: boolean }|nil
 local pending
 
---- Keep what the apply has just written, so that :ReplaceUndo can tell a later change from its own.
+--- Keep what the apply has just written (or left as it is), so that :ReplaceUndo can tell a later change from its own.
 ---@param path string
 ---@param matches RP_Match[]  # the matches applied to `path`
 ---@return nil
@@ -101,20 +101,54 @@ end
 -- Create
 --------------------------------------------------------------------------------
 
+---@internal
+--- Snapshot every path of `items` that is not in `cp` yet, and write the manifest.
+---@param cp table  # see `pending`
+---@param items RP_Match[]
+---@return boolean ok  # false: what `cp` held before is all it holds
+local function add_files(cp, items)
+  local manifest, snapshots = vim.list_extend({}, cp.manifest), {}
+  for _, it in ipairs(items) do
+    local content = not cp.snapshots[it.path] and not snapshots[it.path] and read_current(it.path)
+    if content then
+      -- Numbered, not named after the path: "foo/bar" and "foo_bar" gave the same
+      -- name, and undo then wrote one file's content into the other.
+      local snap_name = tostring(#manifest + 1)
+      if not write_exact(cp.dir .. "/" .. snap_name, content) then
+        -- half a snapshot would be written over the whole file by :ReplaceUndo
+        return false
+      end
+      manifest[#manifest + 1] = { path = it.path, snapshot = snap_name }
+      snapshots[it.path] = snap_name
+    end
+  end
+  if #manifest == 0 then
+    return false
+  end
+  if #manifest > #cp.manifest then
+    local ok =
+      require("lib.nvim.fs.write.to_file")(cp.dir .. "/manifest.json", vim.json.encode(manifest))
+    if not ok then
+      return false
+    end
+  end
+  cp.manifest = manifest
+  for path, name in pairs(snapshots) do
+    cp.snapshots[path] = name
+  end
+  for _, it in ipairs(items) do
+    cp.matches[it] = true
+  end
+  return true
+end
+
 --- Create a checkpoint of every distinct path in `items`. Returns the
 --- checkpoint id (a timestamp-based directory name) on success, nil on
 --- failure or when `items` touches no files.
 ---@param items RP_Match[]
 ---@return string|nil id
 function M.create(items)
-  local paths, seen = {}, {}
-  for _, it in ipairs(items) do
-    if not seen[it.path] then
-      seen[it.path] = true
-      paths[#paths + 1] = it.path
-    end
-  end
-  if #paths == 0 then
+  if #items == 0 then
     return nil
   end
 
@@ -128,43 +162,14 @@ function M.create(items)
     return nil
   end
 
-  local manifest = {}
-  for i, path in ipairs(paths) do
-    -- Numbered, not named after the path: "foo/bar" and "foo_bar" gave the same
-    -- name, and undo then wrote one file's content into the other.
-    local snap_name = tostring(i)
-    local content = read_current(path)
-    if content then
-      if not write_exact(dir .. "/" .. snap_name, content) then
-        -- half a snapshot would be written over the whole file by :ReplaceUndo
-        vim.fn.delete(dir, "rf")
-        return nil
-      end
-      manifest[#manifest + 1] = { path = path, snapshot = snap_name }
-    end
-  end
-  -- without a manifest the folder is nothing :ReplaceUndo could restore, but as the most
-  -- recent one it would hide the good checkpoint before it
-  if #manifest == 0 then
+  local cp = { dir = dir, manifest = {}, snapshots = {}, matches = {} }
+  if not add_files(cp, items) then
+    -- without a manifest the folder is nothing :ReplaceUndo could restore, but as the most
+    -- recent one it would hide the good checkpoint before it
     vim.fn.delete(dir, "rf")
     return nil
   end
-
-  local ok_manifest =
-    require("lib.nvim.fs.write.to_file")(dir .. "/manifest.json", vim.json.encode(manifest))
-  if not ok_manifest then
-    vim.fn.delete(dir, "rf")
-    return nil
-  end
-
-  local snapshots, matches = {}, {}
-  for _, entry in ipairs(manifest) do
-    snapshots[entry.path] = entry.snapshot
-  end
-  for _, it in ipairs(items) do
-    matches[it] = true
-  end
-  pending = { dir = dir, snapshots = snapshots, matches = matches }
+  pending = cp
 
   return id
 end
@@ -187,6 +192,41 @@ function M.before_apply(cfg, items)
     notify.info(string.format("checkpoint '%s' created — :ReplaceUndo to revert", id))
   else
     notify.warn("failed to create a checkpoint — proceeding without one")
+  end
+end
+
+--- The apply of `chosen` starts now, and an LSP rename also changes the files of `reached`: they belong into the
+--- checkpoint made for `chosen`. Without one (a single entry taken in the picker makes none) they get their own: a
+--- rename is many spots, whatever it was started from.
+---@param cfg RP_Config
+---@param chosen RP_Match[]
+---@param reached RP_Match[]
+---@return nil
+function M.cover(cfg, chosen, reached)
+  local mine = pending and pending.matches[chosen[1]] and pending
+  if mine then
+    mine.used = true
+  end
+  if #reached == 0 or not cfg.checkpoint then
+    return
+  end
+  if not mine then
+    M.before_apply(cfg, vim.list_extend(vim.list_extend({}, chosen), reached))
+  else
+    local ok, added = pcall(add_files, mine, reached)
+    if not (ok and added) then
+      notify.warn("the checkpoint does not hold every file the LSP rename changes")
+    end
+  end
+end
+
+--- Nothing is applied after all: a checkpoint made for `chosen` alone goes, it would be the one `:ReplaceUndo` takes.
+---@param chosen RP_Match[]
+---@return nil
+function M.discard(chosen)
+  if pending and pending.matches[chosen[1]] and not pending.used then
+    vim.fn.delete(pending.dir, "rf")
+    pending = nil
   end
 end
 

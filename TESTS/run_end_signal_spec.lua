@@ -115,15 +115,26 @@ end
 -- ALL apply with --lsp: the server renames one file whole and one of the two matches of another
 do
   setup()
-  local lsp = require("replacer.lsp_rename")
-  local real = lsp.try_rename_batch
-  lsp.try_rename_batch = function(items)
-    local renamed, fallback = {}, {}
-    for _, it in ipairs(items) do
-      local text = it.path:find("lsp_only", 1, true) ~= nil or it.lnum == 1
-      table.insert(text and renamed or fallback, it)
-    end
-    return renamed, fallback
+  local get_clients = vim.lsp.get_clients
+  local client = {
+    offset_encoding = "utf-16",
+    supports_method = function()
+      return true
+    end,
+    -- knows the first line of a file only
+    request = function(_, _, params, handler)
+      if params.position.line > 0 then
+        handler({ message = "no symbol" })
+        return true
+      end
+      local range = { start = params.position, ["end"] = { line = 0, character = 7 } }
+      local edit = { range = range, newText = params.newName }
+      handler(nil, { changes = { [params.textDocument.uri] = { edit } } })
+      return true
+    end,
+  }
+  vim.lsp.get_clients = function()
+    return { client }
   end
   vim.fn.mkdir(tmp .. "/lsp", "p")
   write_file(tmp .. "/lsp/lsp_only.txt", "lspword\n")
@@ -133,7 +144,7 @@ do
   local ev = collect_events(function()
     replacer.run(req)
   end)
-  lsp.try_rename_batch = real
+  vim.lsp.get_clients = get_clients
   local e = ev[1] or {}
   check(
     "--lsp: a file only the server changed counts, one changed both ways counts once",

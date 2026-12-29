@@ -143,6 +143,10 @@ A match the server's edit may have changed already (its answer names no file
 the match can be found in, or the edit failed on the way) is not replaced as
 text, since that could rename it twice: a warning counts these and names the
 files.
+The renamed files are written, and `--checkpoint` holds them like every other
+file, also those the search did not find; a second question names those first. A
+rename that also creates, renames or deletes files is refused, since
+`:ReplaceUndo` could not take that back: use `vim.lsp.buf.rename()` for it.
 That also means `--lsp` is safe to leave on by default for identifier-shaped
 renames across a mixed codebase; it costs nothing on matches it can't
 handle.

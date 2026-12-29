@@ -86,22 +86,86 @@ function M.writes_nothing(request)
 end
 
 ---@internal
---- Name the matches `--lsp` left alone, with the files to look at.
----@param held RP_Match[]
----@param cfg RP_Config
-local function warn_held(held, cfg)
-  if #held == 0 then
-    return
-  end
+--- The files of `list` (matches, or files of an LSP rename) for a message: each once, five at most.
+---@param list { path: string }[]
+---@return string names, integer count
+local function named(list)
   local seen, files = {}, {}
-  for _, it in ipairs(held) do
+  for _, it in ipairs(list) do
     if not seen[it.path] then
       seen[it.path] = true
       files[#files + 1] = vim.fn.fnamemodify(it.path, ":.")
     end
   end
-  local shown = table.concat(files, ", ", 1, math.min(#files, 5)) .. (#files > 5 and ", ..." or "")
-  notify.warn(require("replacer.messages").fmt(cfg, "lsp_held", #held, shown))
+  return table.concat(files, ", ", 1, math.min(#files, 5)) .. (#files > 5 and ", ..." or ""), #files
+end
+
+---@internal
+--- Name the matches `--lsp` leaves alone, with the files to look at.
+---@param rename RP_LspPlan
+---@param cfg RP_Config
+local function warn_left_alone(rename, cfg)
+  local messages = require("replacer.messages")
+  if #rename.held > 0 then
+    notify.warn(messages.fmt(cfg, "lsp_held", #rename.held, (named(rename.held))))
+  end
+  for _, refused in ipairs(rename.refused) do
+    if #refused.items > 0 then
+      notify.warn(
+        messages.fmt(cfg, "lsp_refused", #refused.items, refused.why, (named(refused.items)))
+      )
+    end
+  end
+end
+
+---@internal
+--- What the server's rename did to files beyond what the result message says.
+---@param rename RP_LspPlan
+---@param cfg RP_Config
+---@param asked boolean  # the files without a match were named in a question
+local function report_rename(rename, cfg, asked)
+  local messages = require("replacer.messages")
+  local out, unsaved, own, reached = {}, {}, {}, {}
+  for _, file in ipairs(rename.order) do
+    if not file.written then
+      -- in the checkpoint all the same: `:ReplaceUndo` has to tell later work in it from what is there now
+      require("replacer.checkpoint").wrote(file.path, file.matches)
+    end
+    if not file.changed then
+      out[#out + 1] = file
+    elseif not file.written then
+      unsaved[#unsaved + 1] = file
+      vim.bo[file.bufnr].buflisted = true -- to be found again
+    else
+      if file.unsaved then
+        own[#own + 1] = file
+      end
+      if not file.chosen and not asked then
+        reached[#reached + 1] = file
+      end
+    end
+  end
+  if #reached > 0 then
+    messages.info(cfg, messages.fmt(cfg, "lsp_reached", #reached, (named(reached))))
+  end
+  if #own > 0 then
+    notify.warn(messages.fmt(cfg, "lsp_own_changes", (named(own))))
+  end
+  if #unsaved > 0 then
+    notify.warn(messages.fmt(cfg, "lsp_unsaved", #unsaved, (named(unsaved))))
+  end
+  if #out > 0 then
+    notify.warn(messages.fmt(cfg, "lsp_incomplete", #out, (named(out))))
+  end
+end
+
+---@internal
+--- Take back the renames of `plan` before anything was changed: their matches are left alone.
+---@param rename RP_LspPlan
+---@param why string
+local function refuse(rename, why)
+  rename.refused[#rename.refused + 1] = { why = why, items = rename.renamed }
+  rename.files, rename.order, rename.renamed = {}, {}, {}
 end
 
 ---@internal
@@ -122,49 +186,29 @@ end
 ---@param tally RP_DispatchTally
 ---@param finish fun(reason: string, files?: integer, spots?: integer)
 ---@param gate { before?: fun() } # `before` runs once, right before the first apply of the run writes.
+---@param from_picker boolean # The picker does not wait for a question after a single entry, so none is asked then.
 ---@return fun(chosen: RP_Match[], replacement: string, write_changes: boolean, on_result?: fun(files: integer, spots: integer)): integer, integer
-local function make_applier(request, cfg, single_file, tally, finish, gate)
+local function make_applier(request, cfg, single_file, tally, finish, gate, from_picker)
   return function(chosen, replacement, write_changes, on_result)
-    local before = gate.before
-    if before then
-      gate.before = nil
-      before()
-    end
-    -- Soft LSP integration: try an LSP-driven rename first for eligible
-    -- (identifier-shaped) matches; only whatever falls back goes through
-    -- the normal plain-text apply below. What the server's edit may have
-    -- changed already is left alone and named: a text replace over it could
-    -- rename it a second time. The same after a failure in here.
-    local lsp_count, lsp_files = 0, 0
-    local to_apply = chosen
+    -- Soft LSP integration: ask the server for the rename of eligible (identifier-shaped) matches first. Nothing
+    -- is changed by that. Its files then go through the same apply as the plain-text matches: safe_mode, hooks,
+    -- checkpoint and writing are the ones of every replace. What the server's edit may reach is left alone and
+    -- named: a text replace over it could rename it a second time. The same after a failure in here.
+    ---@type RP_LspPlan
+    local rename = { files = {}, order = {}, renamed = {}, text = chosen, held = {}, refused = {} }
     if cfg.lsp then
-      local ok_lsp, lsp_renamed, fallback, held =
-        pcall(require("replacer.lsp_rename").try_rename_batch, chosen, replacement)
-      if not ok_lsp then
-        lsp_renamed, fallback, held = {}, {}, chosen
-      end
-      warn_held(held or {}, cfg)
-      if lsp_renamed and fallback then
-        lsp_count = #lsp_renamed
-        to_apply = fallback
-        -- the plain-text apply counts the files of the fallback; add those only the server changed
-        local counted = {}
-        for _, it in ipairs(fallback) do
-          counted[it.path] = true
-        end
-        for _, it in ipairs(lsp_renamed) do
-          if not counted[it.path] then
-            counted[it.path] = true
-            lsp_files = lsp_files + 1
-          end
-        end
+      local ok_lsp, got = pcall(require("replacer.lsp_rename").plan, chosen, replacement)
+      if ok_lsp then
+        rename = got
+      else
+        rename.text, rename.held = {}, chosen
       end
     end
 
     local final_files, final_spots = 0, 0
-    local function settled(written, spots)
-      local files = written + lsp_files
-      spots = spots + lsp_count
+    local asked = false
+    local function settled(files, spots)
+      report_rename(rename, cfg, asked)
       final_files, final_spots = files, spots
       tally.files, tally.spots = tally.files + files, tally.spots + spots
       pcall(function()
@@ -176,8 +220,9 @@ local function make_applier(request, cfg, single_file, tally, finish, gate)
       if
         cfg._also_rename_file
         and (single_file or cfg._single_file_scope)
-        and written > 0
+        and files > 0
         and chosen[1]
+        and (#rename.order == 0 or (rename.files[chosen[1].path] or {}).written)
       then
         pcall(function()
           require("replacer.rename_assist").maybe_rename(
@@ -196,9 +241,83 @@ local function make_applier(request, cfg, single_file, tally, finish, gate)
     -- a chunk that raised on a later tick ends the run as "error"; the totals are those of the
     -- earlier applies (what this apply wrote before it raised stays written, uncounted)
     local function failed()
+      report_rename(rename, cfg, asked)
       finish("error", tally.files, tally.spots)
     end
-    apply.apply_matches(to_apply, request.old, replacement, write_changes, cfg, settled, failed)
+    local function start()
+      if #rename.order > 0 then
+        local why_not = require("replacer.lsp_rename").outdated(rename)
+        if why_not then
+          refuse(rename, why_not)
+        end
+      end
+      warn_left_alone(rename, cfg)
+      local reached = {}
+      for _, file in ipairs(rename.order) do
+        vim.list_extend(reached, file.matches)
+      end
+      local checkpoint = require("replacer.checkpoint")
+      if #rename.text == 0 and #reached == 0 then
+        checkpoint.discard(chosen)
+      else
+        local before = gate.before
+        if before then
+          gate.before = nil
+          before()
+        end
+        checkpoint.cover(cfg, chosen, reached)
+      end
+      apply.apply_matches(
+        rename.text,
+        request.old,
+        replacement,
+        write_changes,
+        cfg,
+        settled,
+        failed,
+        rename.files
+      )
+    end
+
+    -- The question before this apply was about the matches. A rename that writes further files is asked about, with
+    -- their names; where questions are off it is reported, but it does not write unsaved changes nobody spoke of.
+    local further, unsaved = {}, {}
+    for _, file in ipairs(rename.order) do
+      if not file.chosen then
+        further[#further + 1] = file
+        unsaved[#unsaved + 1] = file.unsaved and file or nil
+      end
+    end
+    local wide = cfg.confirm_wide_scope and not single_file
+    local may_ask = (cfg.confirm_all or cfg.confirm_per_file or wide)
+      and not (from_picker and #chosen == 1)
+    if #further > 0 and may_ask then
+      local messages = require("replacer.messages")
+      asked = true
+      local names = named(further)
+      if #unsaved > 0 then
+        names = names .. (" (with unsaved changes: %s)"):format((named(unsaved)))
+      end
+      require("ui.kit.confirm").open({
+        question = messages.fmt(cfg, "confirm_lsp", #further, names),
+        on_answer = function(yes)
+          if yes then
+            start()
+            return
+          end
+          messages.info(cfg, messages.fmt(cfg, "cancelled"))
+          require("replacer.checkpoint").discard(chosen)
+          if on_result then
+            on_result(0, 0)
+          end
+        end,
+      })
+      return 0, 0
+    end
+    if #unsaved > 0 and write_changes then
+      refuse(rename, ("%s has unsaved changes"):format((named(unsaved))))
+    end
+    start()
     return final_files, final_spots
   end
 end
@@ -354,8 +473,9 @@ function M.dispatch(request, cfg, single_file, items, finish)
 
   ---@type { before?: fun() }
   local gate = {}
-  local apply_func = make_applier(request, cfg, single_file, tally, finish, gate)
-  local open_picker = make_picker_opener(request, cfg, apply_func, finish, finish_applied)
+  local apply_func = make_applier(request, cfg, single_file, tally, finish, gate, false)
+  local pick_func = make_applier(request, cfg, single_file, tally, finish, gate, true)
+  local open_picker = make_picker_opener(request, cfg, pick_func, finish, finish_applied)
 
   if request.all then
     apply_all({

@@ -66,7 +66,10 @@ See `.github/workflows/ci.yml` for the CI call.
   symlinks) is a partial success (matches kept); a real rg error still fails.
 - `lsp_rename_once_spec.lua` — `--lsp` never replaces a match a second time as
   text: a server that spells a linked folder in its own way, an answer for an
-  unknown file, a failed edit, a later spot of a rename already done.
+  unknown file, an unknown operation, a later spot of a rename already done.
+- `lsp_rename_safe_spec.lua` — the files of a `--lsp` rename go the way of every
+  replace (question, `safe_mode`, hooks, writing, checkpoint and
+  `:ReplaceUndo`), and a rename that cannot is refused before anything changes.
 - `asked_linked_path_spec.lua` — a path through a linked folder is the file of
   its buffer: `:ReplaceHistory`, `:ReplaceBatch` and `:Surround` replace
   nothing when that buffer was closed or changed before the answer.

@@ -17,14 +17,6 @@ return {
       _G.put("a.txt", "ü altName = 1\n")
       _G.put("b.txt", "use altName, altNames\n")
       _G.put("c.txt", "sameWord\nsameWord\n")
-      -- the text of a file as the editor has it: the buffer when it is loaded
-      _G.now = function(rel)
-        local buf = vim.fn.bufnr(vim.fn.fnamemodify(_G.root .. "/" .. rel, ":p"))
-        if buf > 0 and vim.api.nvim_buf_is_loaded(buf) then
-          return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "|")
-        end
-        return (_G.get(rel):gsub("\n$", ""):gsub("\n", "|"))
-      end
 
       local function rename(params)
         local buf = require("lib.nvim.uri").to_buf(params.textDocument.uri)
@@ -96,17 +88,24 @@ return {
       note = "it asks about the one match of a.txt",
     },
     { input = "y" },
-    { wait = [[_G.now("a.txt") == "ü neuName = 1"]], note = "renamed behind the ü" },
     {
-      wait = [[_G.now("b.txt") == "use neuName, altNames"]],
-      note = "and in b.txt, which % does not name: a rename, not a text replace; altNames is another word",
+      wait = [[_G.rows_with("The rename of the language server also changes 1 file(s)") == 1]],
+      note = "and about b.txt, which % does not name",
+    },
+    { input = "y" },
+    {
+      wait = [[_G.get("a.txt") == "ü neuName = 1\n"]],
+      note = "renamed behind the ü and written",
+    },
+    {
+      wait = [[_G.get("b.txt") == "use neuName, altNames\n"]],
+      note = "and in b.txt: a rename, not a text replace; altNames is another word",
     },
     { expect = [[_G.asked == 1]], note = "the server was asked" },
-    { wait = [[_G.noted("1 spot(s) in 1 file(s)")]], note = "the result" },
+    { wait = [[_G.noted("2 spot(s) in 2 file(s)")]], note = "the result" },
 
     {
-      lua = [[vim.cmd("silent wall")
-      for _, c in ipairs(vim.lsp.get_clients()) do c:stop(true) end
+      lua = [[for _, c in ipairs(vim.lsp.get_clients()) do c:stop(true) end
       vim.cmd.edit("c.txt")
       _G.notes = {}]],
       note = "no server any more",
