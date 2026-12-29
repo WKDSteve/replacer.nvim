@@ -147,7 +147,7 @@ end
 ---@param items RP_Match[]
 ---@param new_text string
 ---@param cfg RP_Config            -- expects: write_changes, fzf?
----@param apply_func fun(items: RP_Match[], new_text: string, write_changes: boolean, on_result?: fun(files: integer, spots: integer))
+---@param apply_func fun(items: RP_Match[], new_text: string, write_changes: boolean, on_result?: fun(files: integer, spots: integer, cancelled?: boolean))
 ---@param rstate? { original?: RP_Match[], handle?: table|false, on_close?: fun() }  session state, threaded across reopens (on_close: see pickers.common "Session end signal")
 local function run(old, items, new_text, cfg, apply_func, rstate)
   rstate = rstate or {}
@@ -245,27 +245,31 @@ local function run(old, items, new_text, cfg, apply_func, rstate)
       rstate.original,
       new_text,
       cfg.write_changes,
-      function(files, spots)
+      function(files, spots, cancelled)
+        if cancelled then
+          common.session_result(rstate, cfg)(files, spots, true)
+          return
+        end
         common.notify_result(files, spots, cfg)
+
+        local remaining = {} ---@type RP_Match[]
+        for _, other in ipairs(items) do
+          if other.id ~= it.id then
+            remaining[#remaining + 1] = other
+          end
+        end
+        if #remaining == 0 then
+          notify.info("no more matches")
+          common.session_end(rstate)
+          return
+        end
+        rstate.original = common.without(rstate.original, it.id)
+        -- Reopen after this picker instance finishes closing.
+        vim.schedule(function()
+          run(old, remaining, new_text, cfg, apply_func, rstate)
+        end)
       end
     )
-
-    local remaining = {} ---@type RP_Match[]
-    for _, other in ipairs(items) do
-      if other.id ~= it.id then
-        remaining[#remaining + 1] = other
-      end
-    end
-    if #remaining == 0 then
-      notify.info("no more matches")
-      common.session_end(rstate)
-      return
-    end
-    rstate.original = common.without(rstate.original, it.id)
-    -- Reopen after this picker instance finishes closing.
-    vim.schedule(function()
-      run(old, remaining, new_text, cfg, apply_func, rstate)
-    end)
   end
 
   -- The row under the cursor when the reopen key was pressed. fzf hands an
