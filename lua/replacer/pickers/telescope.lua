@@ -65,7 +65,7 @@ end
 ---@param new_text string
 ---@param cfg RP_Config            -- receives _old_len optionally (we cast below)
 ---@param apply_func fun(items: RP_Match[], new_text: string, write_changes: boolean, on_result?: fun(files: integer, spots: integer, cancelled?: boolean))
----@param rstate? { original?: RP_Match[], handle?: table|false, on_close?: fun(), query?: string }  session state, threaded across reopens (on_close: see pickers.common "Session end signal"; query: the prompt text a reopen starts with)
+---@param rstate? { original?: RP_Match[], handle?: table|false, on_close?: fun(cancelled?: boolean), query?: string }  session state, threaded across reopens (on_close: see pickers.common "Session end signal"; query: the prompt text a reopen starts with)
 ---@return nil
 local function run(items, new_text, cfg, apply_func, rstate)
   rstate = rstate or {}
