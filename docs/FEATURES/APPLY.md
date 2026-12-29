@@ -56,9 +56,14 @@ With `--lsp` a checkpoint is always made, whatever `checkpoint` says: the
 server changes files you did not choose. An ALL run has one, in the picker
 every apply has its own, a single entry included.
 
+The newest 50 checkpoints are kept: when a new one is complete, the oldest
+beyond `checkpoint_max_entries` are deleted for good. One made less than two
+hours ago is never deleted, nor is anything replacer did not make.
+
 - **Module:** `checkpoint.lua` (`M.create`, `M.list`, `M.undo`,
   `M.register`)
-- **Config:** `opts.checkpoint` (default `false`)
+- **Config:** `opts.checkpoint` (default `false`),
+  `opts.checkpoint_max_entries` (default `50`, `0` or `false`: no limit)
 - **Usercmds:** `--checkpoint` flag on `:Replace`, `:ReplaceUndo [id]` (see
   [BINDINGS.md](../BINDINGS.md#user-commands))
 

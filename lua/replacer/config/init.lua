@@ -39,7 +39,8 @@ local ALIASES = {
 }
 
 ---Whole numbers >= 0.
-local WHOLE_NUMBERS = { "preview_context", "max_file_size", "history_max_entries" }
+local WHOLE_NUMBERS =
+  { "preview_context", "max_file_size", "history_max_entries", "checkpoint_max_entries" }
 
 ---Picker tables whose defaults are a map.
 local PICKER_TABLES = { "fzf", "telescope" }
@@ -57,6 +58,7 @@ local SCHEMA = {
   preview_context = { "number", min = 0 },
   max_file_size = { "number", min = 0 },
   history_max_entries = { "number", min = 0 },
+  checkpoint_max_entries = { "number", min = 0 },
   progress_throttle_ms = { "number", min = 0 },
   -- a boolean, or a table with the key(s) of the tree action
   tree = "boolean|table",
@@ -106,6 +108,9 @@ local function normalize(opts, issues, defaults)
     opts.progress_style = style
   end
 
+  if opts.checkpoint_max_entries == false then
+    opts.checkpoint_max_entries = 0 -- no limit
+  end
   for _, key in ipairs(WHOLE_NUMBERS) do
     local v = opts[key]
     if v == math.huge then

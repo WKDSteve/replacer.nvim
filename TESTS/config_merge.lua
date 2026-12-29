@@ -50,6 +50,22 @@ do
   check("DEFAULTS: write_changes true", DEFAULTS.write_changes == true)
   check("DEFAULTS: confirm_all true", DEFAULTS.confirm_all == true)
   check("DEFAULTS: history_max_entries == 50", DEFAULTS.history_max_entries == 50)
+  check("DEFAULTS: checkpoint_max_entries == 50", DEFAULTS.checkpoint_max_entries == 50)
+  for _, none in ipairs({ 0, false }) do
+    local r = config.resolve({ checkpoint_max_entries = none })
+    check(
+      "checkpoint_max_entries: " .. tostring(none) .. " is no limit",
+      r.checkpoint_max_entries == 0
+    )
+  end
+  for _, bad in ipairs({ -1, 2.5, "ten", true }) do
+    local r = config.resolve({ checkpoint_max_entries = bad })
+    check(
+      "checkpoint_max_entries: " .. tostring(bad) .. " is rejected",
+      r.checkpoint_max_entries == 50,
+      r.checkpoint_max_entries
+    )
+  end
   check(
     "DEFAULTS: keymaps.replace_and_reopen == <C-r>",
     DEFAULTS.keymaps.replace_and_reopen == "<C-r>"

@@ -60,6 +60,7 @@
 ---@field skip_binary?          boolean     -- only enforced when safe_mode is true
 ---@field confirm_per_file?     boolean     -- ALL-mode: ask All/Skip/Only-some/Quit per file
 ---@field checkpoint?           boolean     -- ALL-mode: snapshot files before applying (:ReplaceUndo)
+---@field checkpoint_max_entries? integer|false -- how many checkpoints are kept, older ones are deleted for good (default 50; 0 or false: no limit)
 ---@field hooks?                RP_Hooks    -- before/after callbacks around the apply pipeline
 ---@field messages?             table<string, string>  -- string.format template overrides, see replacer.messages
 ---@field quiet?                boolean     -- suppress routine info-level notifications (warnings/errors still show)
