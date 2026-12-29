@@ -220,6 +220,14 @@ local function file_key(bufnr)
 end
 
 ---@internal
+--- A part of the answer that may be missing: a server may also send null for it, which is no nil here.
+---@param value any
+---@return table
+local function part(value)
+  return type(value) == "table" and value or {}
+end
+
+---@internal
 --- One workspace edit out of the answers of one server. Every answer was
 --- computed on the same, unchanged text, so two matches of one symbol bring the
 --- same edits twice; each is kept once, however the answers spell the file.
@@ -235,8 +243,7 @@ local function merge_edits(found)
 
   -- the server wants to be asked first ("outside of the workspace"): there is no such question here
   local function to_confirm(answer, id)
-    local annotation = id and (answer.changeAnnotations or {})[id]
-    return annotation and annotation.needsConfirmation == true
+    return id ~= nil and part(part(answer.changeAnnotations)[id]).needsConfirmation == true
   end
 
   local function add(answer, uri, edits, version)
@@ -279,7 +286,8 @@ local function merge_edits(found)
   end
 
   for _, f in ipairs(found) do
-    for _, change in ipairs(f.edit.documentChanges or {}) do
+    local document_changes = part(f.edit.documentChanges)
+    for _, change in ipairs(document_changes) do
       if change.kind then -- a file operation
         local id = vim.inspect(change)
         if not seen[id] then
@@ -291,8 +299,8 @@ local function merge_edits(found)
         add(f.edit, change.textDocument.uri, change.edits, change.textDocument.version)
       end
     end
-    if not f.edit.documentChanges then
-      for uri, edits in pairs(f.edit.changes or {}) do
+    if #document_changes == 0 then
+      for uri, edits in pairs(part(f.edit.changes)) do
         add(f.edit, uri, edits)
       end
     end
@@ -421,6 +429,20 @@ local function meets(edits, lnum0, from, to)
   return touched
 end
 
+local OPERATION_NAMES = { create = { "uri" }, delete = { "uri" }, rename = { "oldUri", "newUri" } }
+
+---@internal
+--- The path of a `file:` address, nil for anything else: a file operation on that would end up in the current folder.
+---@param uri any
+---@return string|nil
+local function file_path(uri)
+  if type(uri) ~= "string" or not uri:find("^[Ff][Ii][Ll][Ee]:") then
+    return nil
+  end
+  local ok, path = pcall(require("lib.nvim.uri").to_fname, uri)
+  return ok and path ~= "" and path or nil
+end
+
 ---@internal
 --- The files the plans change, each once, with the matches that lie in it.
 ---@param plans table[]
@@ -463,12 +485,32 @@ local function files_of(plans, items, places)
   for _, plan in ipairs(plans) do
     for _, operation in ipairs(plan.operations) do
       local change = operation.change
-      local overwrite = (change.options or {}).overwrite == true
+      local overwrite = part(change.options).overwrite == true
       operation.keys = {}
-      for _, name in ipairs({ "uri", "oldUri", "newUri" }) do
-        local path = change[name] and require("lib.nvim.uri").to_fname(change[name])
-        local stat = path and (vim.uv or vim.loop).fs_stat(path)
-        local key = path and (require("replacer.util.file_key").of(path) or path)
+      local names = OPERATION_NAMES[change.kind] or {} -- Neovim raises for any other kind
+      for _, name in ipairs(names) do
+        operation.unfit = operation.unfit or not file_path(change[name])
+      end
+      if operation.unfit then
+        -- only the operation is left out: edits in the same file are a matter of their own
+        local shown = change[names[1]]
+        shown = file_path(shown) or (type(shown) == "string" and shown) or tostring(change.kind)
+        files[#files + 1] = {
+          key = "operation|" .. shown,
+          path = shown,
+          bufnr = -1,
+          spots = 0,
+          matches = {},
+          edits = {},
+          encoding = plan.encoding,
+          unfit = true,
+        }
+        names = {}
+      end
+      for _, name in ipairs(names) do
+        local path = file_path(change[name]) --[[@as string]]
+        local stat = (vim.uv or vim.loop).fs_stat(path)
+        local key = require("replacer.util.file_key").of(path) or path
         operation.keys[#operation.keys + 1] = key
         operation.path = operation.path or path
         if stat and change.kind == "create" and not overwrite then
@@ -478,7 +520,7 @@ local function files_of(plans, items, places)
           operation.skipped = true -- by Neovim, which says so
         end
         local lost = change.kind == "delete" or (name ~= "oldUri" and overwrite)
-        if stat and (lost or name == "oldUri") or operation.unfit then
+        if stat and (lost or name == "oldUri") then
           local known = by_key[key]
           if not known then
             local is_file = stat ~= nil and stat.type == "file"
@@ -497,7 +539,6 @@ local function files_of(plans, items, places)
           end
           known.operated = true
           known.lost = known.lost or lost
-          known.unfit = known.unfit or operation.unfit
         end
       end
     end
