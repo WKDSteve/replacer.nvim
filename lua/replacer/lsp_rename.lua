@@ -385,11 +385,13 @@ end
 ---@internal
 --- The buffer of a file the server names, loaded and as the file is now.
 ---@param bufnr integer
+---@param chosen boolean  # one of the matches is in it: it may be a new one that was never written
 ---@return string|nil trouble
-local function load_file(bufnr)
+local function load_file(bufnr, chosen)
   local name = vim.api.nvim_buf_get_name(bufnr)
   local stat = (vim.uv or vim.loop).fs_stat(name)
-  if vim.bo[bufnr].buftype ~= "" or not stat or stat.type ~= "file" then
+  local writable = stat and stat.type == "file" or (not stat and chosen)
+  if vim.bo[bufnr].buftype ~= "" or not writable then
     return "%s is no file on disk"
   end
   if vim.api.nvim_buf_is_loaded(bufnr) then
@@ -520,7 +522,7 @@ function M.plan(items, new_text, timeout_ms)
       -- the server may call the file by another name than the search: the buffer of the match is the one to change
       local other_buf = file.bufnr
       file.bufnr = buf_of[file.key] or other_buf
-      local trouble = load_file(file.bufnr)
+      local trouble = load_file(file.bufnr, path_of[file.key] ~= nil)
       if other_buf ~= file.bufnr and vim.bo[other_buf].modified then
         trouble = "%s has unsaved changes in a second buffer"
       end

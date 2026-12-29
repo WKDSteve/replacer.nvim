@@ -546,6 +546,18 @@ do
   check("to be confirmed: nothing applied", disk(p, BEFORE) and heard("confirmed") ~= "", said)
 end
 
+do
+  local p = project()
+  local path = p.dir .. "/new.txt"
+  local bufnr = vim.fn.bufadd(path)
+  vim.fn.bufload(bufnr)
+  api.nvim_buf_set_lines(bufnr, 0, -1, false, { "foo = 1" })
+  replace({ match(path, 0, "foo = 1") }, {
+    changes = { [lsp_uri.from_fname(path)] = { at(0, 0) } },
+  })
+  check("a new file with a match, never written: renamed and written", read(path) == RENAMED.a, said)
+end
+
 -- no answer: the matches are replaced as text, by the same rules
 do
   local p = project()
