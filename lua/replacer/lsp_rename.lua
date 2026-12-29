@@ -610,7 +610,7 @@ local function leave_out(plan, refused)
       end
       if not out then
         kept[#kept + 1] = change
-        if not operation.skipped then
+        if operation.path and not operation.skipped then
           operated[#operated + 1] = { path = operation.path }
         end
       end
