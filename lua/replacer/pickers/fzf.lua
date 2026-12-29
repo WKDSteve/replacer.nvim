@@ -148,7 +148,7 @@ end
 ---@param new_text string
 ---@param cfg RP_Config            -- expects: write_changes, fzf?
 ---@param apply_func fun(items: RP_Match[], new_text: string, write_changes: boolean, on_result?: fun(files: integer, spots: integer, cancelled?: boolean))
----@param rstate? { original?: RP_Match[], handle?: table|false, on_close?: fun() }  session state, threaded across reopens (on_close: see pickers.common "Session end signal")
+---@param rstate? { original?: RP_Match[], handle?: table|false, on_close?: fun(cancelled?: boolean) }  session state, threaded across reopens (on_close: see pickers.common "Session end signal")
 local function run(old, items, new_text, cfg, apply_func, rstate)
   rstate = rstate or {}
   -- A reopen starts with nothing pending; an action marks it again. Only

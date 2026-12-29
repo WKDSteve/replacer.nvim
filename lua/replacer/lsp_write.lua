@@ -100,9 +100,16 @@ local function writable(file)
 end
 
 ---@internal
+--- The operation is left out, by itself or with one of its files.
 ---@param operation RP_LspOperation
+---@param refused table<string, boolean>|nil
 ---@return boolean
-local function is_out(operation)
+local function is_out(operation, refused)
+  for _, file in ipairs(refused and operation.files or {}) do
+    if refused[file.key] then
+      return true
+    end
+  end
   return operation.unfit or operation.moot or (operation.confirm and not operation.allowed) or false
 end
 
@@ -117,6 +124,7 @@ local function review(run, job, may)
   ---@type RP_LspReview
   local r = { refused = {}, left_out = {}, kept = {}, unsaved = {}, confirm = {}, need = {} }
 
+  local to_confirm = {}
   for _, operation in ipairs(job.operations) do
     local kind = tostring(operation.change.kind)
     local named = { path = operation.path or kind, kind = kind }
@@ -126,7 +134,7 @@ local function review(run, job, may)
       local key = table.concat({ "operation", kind, named.path }, "|")
       operation.allowed = may(key)
       if operation.allowed then
-        r.confirm[#r.confirm + 1] = named
+        to_confirm[#to_confirm + 1] = { operation, named }
         r.need[#r.need + 1] = key
       else
         r.left_out[#r.left_out + 1] = named
@@ -173,6 +181,11 @@ local function review(run, job, may)
       end
     end
   end
+  for _, entry in ipairs(to_confirm) do
+    if not is_out(entry[1], r.refused) then
+      r.confirm[#r.confirm + 1] = entry[2]
+    end
+  end
   return r
 end
 
@@ -187,7 +200,7 @@ local function is_idle(run, job, r)
     return false
   end
   for _, operation in ipairs(job.operations) do
-    if not is_out(operation) then
+    if not is_out(operation, r.refused) then
       return false
     end
   end
@@ -229,7 +242,7 @@ end
 --- Write what the server changed. An edit that raised on the way (`broken`) is not written: what it reached is
 --- not known, so the user is told which files to look at.
 ---@param run RP_LspRun
----@param files RP_LspFile[]
+---@param files RP_LspFile[]  # those the server was allowed to change
 ---@param broken boolean
 ---@param operated { path: string }[]
 ---@return nil
@@ -298,8 +311,8 @@ local function carry_out(run, job, r, asked)
       require("replacer.checkpoint").add_files(run.chosen, r.kept)
     end
   end
-  return job.finish(r.refused, function(files, broken, operated)
-    write(run, files, broken, operated)
+  return job.finish(r.refused, function(broken, operated)
+    write(run, r.kept, broken, operated)
   end)
 end
 
