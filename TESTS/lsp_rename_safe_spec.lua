@@ -555,7 +555,11 @@ do
   replace({ match(path, 0, "foo = 1") }, {
     changes = { [lsp_uri.from_fname(path)] = { at(0, 0) } },
   })
-  check("a new file with a match, never written: renamed and written", read(path) == RENAMED.a, said)
+  check(
+    "a new file with a match, never written: renamed and written",
+    read(path) == RENAMED.a,
+    said
+  )
 end
 
 -- no answer: the matches are replaced as text, by the same rules
