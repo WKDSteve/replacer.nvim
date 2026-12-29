@@ -138,6 +138,7 @@ local function request_edit(match, new_text, on_edit)
   if not ok_add or not bufnr or bufnr == 0 then
     return on_edit(nil)
   end
+  require("replacer.apply").refresh_from_disk(bufnr)
   pcall(vim.fn.bufload, bufnr)
   if not vim.api.nvim_buf_is_loaded(bufnr) then
     return on_edit(nil)
@@ -190,8 +191,9 @@ end
 ---@param found { edit: table }[]
 ---@return table edit
 ---@return table<string, table[]> by_file  # `file_key` -> the text edits of that file
+---@return { key: string, bufnr: integer|nil }[] files  # one for each of the first entries of `edit`
 local function merge_edits(found)
-  local seen, keys = {}, {}
+  local seen, keys, buffers = {}, {}, {}
   local by_file, files, operations = {}, {}, {}
 
   local function add(uri, edits)
@@ -201,12 +203,14 @@ local function merge_edits(found)
     local key = keys[uri]
     if not key then
       local ok, bufnr = pcall(require("lib.nvim.uri").to_buf, uri)
-      key = ok and bufnr > 0 and file_key(bufnr) or uri
+      ok = ok and bufnr > 0
+      key = ok and file_key(bufnr) or uri
       keys[uri] = key
+      buffers[key] = buffers[key] or (ok and bufnr or nil)
     end
     if not by_file[key] then
       by_file[key] = {}
-      files[#files + 1] = { key = key, uri = uri }
+      files[#files + 1] = { key = key, uri = uri, bufnr = buffers[key] }
     end
     for _, e in ipairs(edits) do
       local from, to = e.range.start, e.range["end"]
@@ -244,7 +248,7 @@ local function merge_edits(found)
     changes[#changes + 1] =
       { textDocument = { uri = file.uri, version = 0 }, edits = vim.deepcopy(by_file[file.key]) }
   end
-  return { documentChanges = vim.list_extend(changes, operations) }, by_file
+  return { documentChanges = vim.list_extend(changes, operations) }, by_file, files
 end
 
 ---@internal
@@ -278,6 +282,65 @@ local function meets(edits, lnum0, from, to)
   return touched
 end
 
+---@internal
+--- The files the plans change, each once, with the matches that lie in it.
+---@param plans table[]
+---@param items RP_Match[]
+---@param places table<integer, table>
+---@return RP_LspFile[]
+local function files_of(plans, items, places)
+  local files, by_key = {}, {}
+  for _, plan in ipairs(plans) do
+    for _, file in ipairs(plan.files) do
+      local known = by_key[file.key]
+      if not known and file.bufnr then
+        known = {
+          key = file.key,
+          path = vim.api.nvim_buf_get_name(file.bufnr),
+          bufnr = file.bufnr,
+          spots = 0,
+          matches = {},
+        }
+        by_key[file.key] = known
+        files[#files + 1] = known
+      end
+      if known then
+        known.spots = known.spots + #plan.by_file[file.key]
+      end
+    end
+  end
+  for i, it in ipairs(items) do
+    local file = places[i] and by_key[places[i].key]
+    if file then
+      file.path = it.path
+      file.matches[#file.matches + 1] = it
+    end
+  end
+  return files
+end
+
+---@internal
+--- Take the files `refused` names out of the edit of `plan`.
+---@param plan table
+---@param refused table<string, boolean>
+---@return nil
+local function leave_out(plan, refused)
+  local kept = {}
+  for i, change in ipairs(plan.edit and plan.edit.documentChanges or {}) do
+    local file = plan.files[i]
+    if not (file and refused[file.key]) then
+      kept[#kept + 1] = change
+    end
+  end
+  if plan.edit then
+    plan.edit.documentChanges = kept
+  end
+end
+
+---@class RP_LspAround
+---@field before fun(files: RP_LspFile[], new_text: string): table<string, boolean> # the keys of the files to leave out
+---@field after fun(files: RP_LspFile[], broken: boolean) # once the edit is in the buffers
+
 local track_ns = vim.api.nvim_create_namespace("replacer.lsp_rename")
 
 --- Attempt LSP rename for every item in `items`, blocking (vim.wait) until
@@ -288,13 +351,15 @@ local track_ns = vim.api.nvim_create_namespace("replacer.lsp_rename")
 ---
 --- `fallback` is what may be replaced as text: nothing of the server reached it, and its position is the one after the
 --- rename. An item the server's edit may have changed, or whose answer names no file it can be found in, is in neither
---- list but in `held`: a text replace over it could rename it a second time.
+--- list but in `held`: a text replace over it could rename it a second time. One in a file that `around.before` refuses
+--- is in none of the three: that file is not touched, by the server or as text.
 ---@param items RP_Match[]
 ---@param new_text string
 ---@param timeout_ms integer|nil
+---@param around RP_LspAround|nil  # asked before the server's edit is applied, told after it
 ---@return RP_Match[] lsp_renamed, RP_Match[] fallback, RP_Match[] held
 ---@see replacer.apply.apply_matches
-function M.try_rename_batch(items, new_text, timeout_ms)
+function M.try_rename_batch(items, new_text, timeout_ms, around)
   ---@type RP_Match[], RP_Match[], RP_Match[]
   local lsp_renamed, fallback, held = {}, {}, {}
   items = vim.tbl_filter(function(it)
@@ -340,11 +405,12 @@ function M.try_rename_batch(items, new_text, timeout_ms)
 
   local plans = {}
   for _, client in ipairs(order) do
-    local ok, edit, by_file = pcall(merge_edits, groups[client])
+    local ok, edit, by_file, files = pcall(merge_edits, groups[client])
     plans[#plans + 1] = {
       client = client,
       edit = ok and edit or nil,
       by_file = ok and by_file or {},
+      files = ok and files or {},
       encoding = client.offset_encoding or "utf-16",
       changes = ok and (#edit.documentChanges > 0),
     }
@@ -384,6 +450,14 @@ function M.try_rename_batch(items, new_text, timeout_ms)
     end
   end
 
+  local files, refused = files_of(plans, items, places), {}
+  if around and #files > 0 then
+    refused = around.before(files, new_text)
+    for _, plan in ipairs(plans) do
+      leave_out(plan, refused)
+    end
+  end
+
   local broken = false -- an edit that raised on the way: what it reached is not known
   for _, plan in ipairs(plans) do
     if plan.changes then
@@ -392,11 +466,20 @@ function M.try_rename_batch(items, new_text, timeout_ms)
     end
   end
 
+  if around and #files > 0 then
+    around.after(
+      vim.tbl_filter(function(file)
+        return not refused[file.key]
+      end, files),
+      broken
+    )
+  end
+
   -- files an answer was about without naming them: every match in them is in doubt
   local doubtful = {}
   for i = 1, #items do
     local p = places[i]
-    if p and not p.known then
+    if p and not p.known and not refused[p.key] then
       local changed = not vim.api.nvim_buf_is_valid(p.bufnr)
         or vim.api.nvim_buf_get_changedtick(p.bufnr) ~= p.tick
       doubtful[p.key] = doubtful[p.key] or p.answered or changed
@@ -407,6 +490,8 @@ function M.try_rename_batch(items, new_text, timeout_ms)
     local p = places[i]
     if not p then
       fallback[#fallback + 1] = it
+    elseif refused[p.key] then -- luacheck: ignore 542
+      -- left as it is, `around` has said so
     elseif p.met == "renamed" and not broken then
       lsp_renamed[#lsp_renamed + 1] = it
     elseif p.met or doubtful[p.key] or (broken and (p.known or p.answered)) then

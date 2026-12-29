@@ -67,6 +67,8 @@ See `.github/workflows/ci.yml` for the CI call.
 - `lsp_rename_once_spec.lua` — `--lsp` never replaces a match a second time as
   text: a server that spells a linked folder in its own way, an answer for an
   unknown file, a failed edit, a later spot of a rename already done.
+- `lsp_rename_write_spec.lua` — the files the server renames in are written,
+  refused by `safe_mode` or a hook, checkpointed and named like the others.
 - `asked_linked_path_spec.lua` — a path through a linked folder is the file of
   its buffer: `:ReplaceHistory`, `:ReplaceBatch` and `:Surround` replace
   nothing when that buffer was closed or changed before the answer.

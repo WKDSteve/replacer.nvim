@@ -79,7 +79,20 @@ is only part of a longer name (`foo` in `foobar`) is a plain text edit, too.
 Nothing is ever renamed twice: a match the server's edit may have changed
 already is left alone and reported (`lsp_held`).
 
+The server may rename in files the search did not find. All of its files are
+treated like those of a text replace:
+
+- `safe_mode` and a `before_apply` hook can keep the server out of a file (the
+  hook gets the matches of the search in that file, for some files none). So
+  does a file that changed on disk behind its buffer. The file stays as it is
+  and is named (`lsp_left_out`); the rest of the rename goes on.
+- The files are written, with the write hooks, and those the search did not
+  find are named (`lsp_beyond`). With `write_changes = false`, or when the
+  edit or a write failed, the unsaved ones are named instead (`lsp_unsaved`).
+- A checkpoint holds them too, `:ReplaceUndo` brings them back. A file the
+  server itself creates, renames or deletes is not part of it.
+
 - **Module:** `lsp_rename.lua` (`M.looks_like_identifier`,
-  `M.try_rename_batch`)
+  `M.try_rename_batch`), `lsp_write.lua` (`M.around`)
 - **Config:** `opts.lsp` (default `false`)
 - **Usercmds:** `--lsp` flag on `:Replace`

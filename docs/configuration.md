@@ -112,6 +112,9 @@ verbatim rather than raising.
 | `result` | `%d spot(s) in %d file(s)` | spots, files |
 | `no_matches` | `no matches found` | — |
 | `lsp_held` | `--lsp: %d spot(s) left alone, the server's rename may have changed them already: %s` | spots, files |
+| `lsp_left_out` | `--lsp: %d file(s) left out of the rename: %s` | files, names |
+| `lsp_unsaved` | `--lsp: %d file(s) changed and not written: %s` | files, names |
+| `lsp_beyond` | `--lsp: the server also renamed in %d file(s) the search did not find: %s` | files, names |
 | `surround_prompt` | `Surround with: ` | — |
 | `surround_cancelled` | `Surround: cancelled (no delimiter)` | — |
 | `surround_file_gone` | `Surround: the buffer it was asked for was closed or renamed, nothing replaced (delimiter: %s)` | delimiter |

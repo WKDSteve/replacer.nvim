@@ -93,14 +93,7 @@ local function warn_held(held, cfg)
   if #held == 0 then
     return
   end
-  local seen, files = {}, {}
-  for _, it in ipairs(held) do
-    if not seen[it.path] then
-      seen[it.path] = true
-      files[#files + 1] = vim.fn.fnamemodify(it.path, ":.")
-    end
-  end
-  local shown = table.concat(files, ", ", 1, math.min(#files, 5)) .. (#files > 5 and ", ..." or "")
+  local shown = require("replacer.lsp_write").names(held)
   notify.warn(require("replacer.messages").fmt(cfg, "lsp_held", #held, shown))
 end
 
@@ -138,8 +131,13 @@ local function make_applier(request, cfg, single_file, tally, finish, gate)
     local lsp_count, lsp_files = 0, 0
     local to_apply = chosen
     if cfg.lsp then
-      local ok_lsp, lsp_renamed, fallback, held =
-        pcall(require("replacer.lsp_rename").try_rename_batch, chosen, replacement)
+      local ok_lsp, lsp_renamed, fallback, held = pcall(
+        require("replacer.lsp_rename").try_rename_batch,
+        chosen,
+        replacement,
+        nil,
+        require("replacer.lsp_write").around(cfg, write_changes, chosen)
+      )
       if not ok_lsp then
         lsp_renamed, fallback, held = {}, {}, chosen
       end
@@ -147,6 +145,7 @@ local function make_applier(request, cfg, single_file, tally, finish, gate)
       if lsp_renamed and fallback then
         lsp_count = #lsp_renamed
         to_apply = fallback
+        require("replacer.checkpoint").same_run(chosen, fallback)
         -- the plain-text apply counts the files of the fallback; add those only the server changed
         local counted = {}
         for _, it in ipairs(fallback) do

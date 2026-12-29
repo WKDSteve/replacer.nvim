@@ -79,7 +79,7 @@ end
 ---@internal
 --- The checkpoint the running apply belongs to: its folder, the snapshot name of every file, and the matches it
 --- was made for. Matching on the match tables keeps a later run without a checkpoint from claiming it.
----@type { dir: string, snapshots: table<string, string>, matches: table<RP_Match, boolean> }|nil
+---@type { dir: string, manifest: table[], snapshots: table<string, string>, matches: table<RP_Match, boolean> }|nil
 local pending
 
 --- Keep what the apply has just written, so that :ReplaceUndo can tell a later change from its own.
@@ -164,9 +164,71 @@ function M.create(items)
   for _, it in ipairs(items) do
     matches[it] = true
   end
-  pending = { dir = dir, snapshots = snapshots, matches = matches }
+  pending = { dir = dir, manifest = manifest, snapshots = snapshots, matches = matches }
 
   return id
+end
+
+--- Take more files into the checkpoint the running apply belongs to, before they are changed: those a language server
+--- renames in beside the ones the search found. Does nothing when `matches` were applied without a checkpoint.
+---@param matches RP_Match[]
+---@param files { path: string }[]
+---@return boolean ok  # false: a file could not be saved, which is said
+function M.add_files(matches, files)
+  if not pending or not matches[1] or not pending.matches[matches[1]] then
+    return true
+  end
+  local key_of = require("replacer.util.file_key").of
+  local known = {}
+  for path, name in pairs(pending.snapshots) do
+    known[key_of(path) or path] = name
+  end
+  local manifest, added = vim.list_extend({}, pending.manifest), {}
+  local missing = {}
+  for _, file in ipairs(files) do
+    local key = key_of(file.path) or file.path
+    if not known[key] then
+      local name = tostring(#manifest + #missing + 1)
+      local content = read_current(file.path)
+      if content and write_exact(pending.dir .. "/" .. name, content) then
+        manifest[#manifest + 1] = { path = file.path, snapshot = name }
+        known[key] = name
+      else
+        missing[#missing + 1] = file.path
+      end
+    end
+    added[file.path] = known[key]
+  end
+  if #manifest > #pending.manifest then
+    local ok_manifest = require("lib.nvim.fs.write.to_file")(
+      pending.dir .. "/manifest.json",
+      vim.json.encode(manifest)
+    )
+    if ok_manifest then
+      pending.manifest = manifest
+    else
+      missing[#missing + 1] = "manifest.json"
+    end
+  end
+  for path, name in pairs(added) do
+    pending.snapshots[path] = name
+  end
+  if #missing > 0 then
+    notify.warn("the checkpoint lacks " .. table.concat(missing, ", ") .. " - proceeding without")
+  end
+  return #missing == 0
+end
+
+--- `matches` stand for some of `chosen` from here on (the rename of a server moved them): they belong to its checkpoint.
+---@param chosen RP_Match[]
+---@param matches RP_Match[]
+---@return nil
+function M.same_run(chosen, matches)
+  if pending and chosen[1] and pending.matches[chosen[1]] then
+    for _, it in ipairs(matches) do
+      pending.matches[it] = true
+    end
+  end
 end
 
 --------------------------------------------------------------------------------

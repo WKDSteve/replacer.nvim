@@ -224,12 +224,25 @@ local function safe_mode_skip_reason(path, cfg)
   return nil
 end
 
----@internal
+--- Whether `cfg.safe_mode` lets `path` be edited; when it does not, the reason is said.
+---@param path string
+---@param cfg RP_Config|nil
+---@return boolean
+function M.safe_mode_allows(path, cfg)
+  local reason = cfg and cfg.safe_mode and safe_mode_skip_reason(path, cfg)
+  if reason then
+    notify.warn(
+      string.format("safe_mode: skipping %s (%s)", vim.fn.fnamemodify(path, ":."), reason)
+    )
+  end
+  return not reason
+end
+
 --- Read a buffer without unsaved edits again when its file has changed on disk. The
 --- matches were found in the file as it is now; writing the older buffer back would
 --- undo what another program has changed in it since.
 ---@param bufnr integer
-local function refresh_from_disk(bufnr)
+function M.refresh_from_disk(bufnr)
   if not vim.api.nvim_buf_is_loaded(bufnr) or vim.bo[bufnr].modified then
     return
   end
@@ -253,6 +266,32 @@ local function line_key(line)
   return (line:match("^[^\n]*"):gsub("\r$", ""))
 end
 
+--- Write a changed buffer, with the write hooks around it.
+---@param path string
+---@param bufnr integer
+---@param cfg RP_Config|nil
+---@return RP_Error|nil err
+function M.write_buffer(path, bufnr, cfg)
+  require("replacer.hooks").run("before_write", { path = path, bufnr = bufnr }, cfg)
+  -- 'fixendofline' would add a final newline the file never had, as a change of its own
+  local fix_eol = vim.bo[bufnr].fixendofline
+  if not vim.bo[bufnr].endofline then
+    vim.bo[bufnr].fixendofline = false
+  end
+  local ok_write = pcall(function()
+    vim.api.nvim_buf_call(bufnr, function()
+      vim.cmd("silent noautocmd write")
+    end)
+  end)
+  if vim.api.nvim_buf_is_valid(bufnr) then
+    vim.bo[bufnr].fixendofline = fix_eol
+  end
+  require("replacer.hooks").run("after_write", { path = path, bufnr = bufnr, ok = ok_write }, cfg)
+  if not ok_write then
+    return Err.write_error("failed to write " .. vim.fn.fnamemodify(path, ":."))
+  end
+end
+
 ---@internal
 --- Apply every match for one file, bottom-up, with guards. Extracted so the
 --- sync and chunked-async drivers below share exactly one implementation.
@@ -267,14 +306,8 @@ end
 ---@return integer skipped   # matches skipped in this file (stale / safe_mode / veto)
 ---@return RP_Error|nil err
 local function apply_one(path, list, old, new_text, write_changes, cfg)
-  if cfg and cfg.safe_mode then
-    local reason = safe_mode_skip_reason(path, cfg)
-    if reason then
-      notify.warn(
-        string.format("safe_mode: skipping %s (%s)", vim.fn.fnamemodify(path, ":."), reason)
-      )
-      return 0, 0, #list, nil
-    end
+  if not M.safe_mode_allows(path, cfg) then
+    return 0, 0, #list, nil
   end
 
   local proceed = require("replacer.hooks").run(
@@ -291,7 +324,7 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
   if not ok_add or type(bufnr) ~= "number" or not vim.api.nvim_buf_is_valid(bufnr) then
     return 0, 0, 0, Err.write_error("cannot open buffer for " .. path)
   end
-  refresh_from_disk(bufnr)
+  M.refresh_from_disk(bufnr)
   pcall(vim.fn.bufload, bufnr)
   if not vim.api.nvim_buf_is_loaded(bufnr) then
     return 0, 0, 0, Err.write_error("cannot load " .. path)
@@ -370,33 +403,12 @@ local function apply_one(path, list, old, new_text, write_changes, cfg)
   -- holds nothing but the user's own unsaved edits: they are not ours to write.
   if file_spots > 0 and vim.bo[bufnr].modified then
     if write_changes then
-      require("replacer.hooks").run("before_write", { path = path, bufnr = bufnr }, cfg)
-      -- 'fixendofline' would add a final newline the file never had, as a change of its own
-      local fix_eol = vim.bo[bufnr].fixendofline
-      if not vim.bo[bufnr].endofline then
-        vim.bo[bufnr].fixendofline = false
+      local err = M.write_buffer(path, bufnr, cfg)
+      if err then
+        return 0, file_spots, skipped, err
       end
-      local ok_write = pcall(function()
-        vim.api.nvim_buf_call(bufnr, function()
-          vim.cmd("silent noautocmd write")
-        end)
-      end)
-      if vim.api.nvim_buf_is_valid(bufnr) then
-        vim.bo[bufnr].fixendofline = fix_eol
-      end
-      require("replacer.hooks").run(
-        "after_write",
-        { path = path, bufnr = bufnr, ok = ok_write },
-        cfg
-      )
-      if ok_write then
-        require("replacer.checkpoint").wrote(path, list)
-        return 1, file_spots, skipped, nil
-      end
-      return 0,
-        file_spots,
-        skipped,
-        Err.write_error("failed to write " .. vim.fn.fnamemodify(path, ":."))
+      require("replacer.checkpoint").wrote(path, list)
+      return 1, file_spots, skipped, nil
     end
     return 1, file_spots, skipped, nil
   end
