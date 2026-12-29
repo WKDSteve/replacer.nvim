@@ -116,14 +116,21 @@ end
 do
   setup()
   local lsp = require("replacer.lsp_rename")
-  local real = lsp.try_rename_batch
-  lsp.try_rename_batch = function(items)
+  local real = lsp.prepare
+  lsp.prepare = function(items)
     local renamed, fallback = {}, {}
     for _, it in ipairs(items) do
       local text = it.path:find("lsp_only", 1, true) ~= nil or it.lnum == 1
       table.insert(text and renamed or fallback, it)
     end
-    return renamed, fallback
+    return {
+      files = {},
+      operations = {},
+      opened = function() end,
+      finish = function()
+        return renamed, fallback, {}
+      end,
+    }
   end
   vim.fn.mkdir(tmp .. "/lsp", "p")
   write_file(tmp .. "/lsp/lsp_only.txt", "lspword\n")
@@ -133,7 +140,7 @@ do
   local ev = collect_events(function()
     replacer.run(req)
   end)
-  lsp.try_rename_batch = real
+  lsp.prepare = real
   local e = ev[1] or {}
   check(
     "--lsp: a file only the server changed counts, one changed both ways counts once",
