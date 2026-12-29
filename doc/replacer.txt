@@ -707,6 +707,7 @@ confirm_per_file~
                                                 *replacer-config-checkpoint*
 checkpoint~
     Type: boolean · Default: false · See |replacer-checkpoint|.
+    With lsp a checkpoint is made whatever this is set to.
 
                                                      *replacer-config-hooks*
 hooks~
@@ -960,6 +961,11 @@ elsewhere in the same repository, which this plugin has no business doing.
 <Tab>-completable) as a byte-exact write-back, reloading any buffer that
 has that file open. See lua/replacer/checkpoint.lua.
 
+With --lsp a checkpoint is always made, whatever the option says: the server
+changes files you did not choose. An --all run has one; in the picker every
+apply has its own, a single entry included. Old checkpoints are never
+deleted.
+
                                                          *replacer-hooks*
 Hooks~
 
@@ -1021,10 +1027,10 @@ may have changed already (its answer names no file the match can be found
 in, or the edit failed on the way) is not replaced as text, since that
 could rename it twice: a warning counts these and names the files.
 
-The server may rename in files the search did not find. All of its files
-are treated like those of a text replace: safe_mode and a before_apply hook
-can keep the server out of one, they are written, and a checkpoint holds
-them for |:ReplaceUndo| (not what the server itself creates, renames or
+The server may rename in files the search did not find. All of its files are
+treated like those of a text replace: safe_mode and a before_apply hook can
+keep the server out of one, they are written, and a checkpoint, always made,
+holds them for |:ReplaceUndo| (not what the server itself creates, renames or
 deletes, which is named). A file that is not the one the server read (changed
 meanwhile, or not on disk) is left out as well, and so is one that cannot be
 written. Files left out, left unsaved, or not found by the search are named.

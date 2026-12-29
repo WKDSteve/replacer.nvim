@@ -52,6 +52,10 @@ prompts go on with the remaining files. No prompt opens over the open picker.
 `[id]` is omitted). A file changed since the replace is left alone unless `!`, one that the replace skipped as well. The snapshot is taken right before the first write: a run
 answered with "no" or "Quit" leaves no checkpoint.
 
+With `--lsp` a checkpoint is always made, whatever `checkpoint` says: the
+server changes files you did not choose. An ALL run has one, in the picker
+every apply has its own, a single entry included.
+
 - **Module:** `checkpoint.lua` (`M.create`, `M.list`, `M.undo`,
   `M.register`)
 - **Config:** `opts.checkpoint` (default `false`)
@@ -104,7 +108,7 @@ treated like those of a text replace:
 - The files are written, with the write hooks, and those the search did not
   find are named (`lsp_beyond`). With `write_changes = false`, or when the
   edit or a write failed, the unsaved ones are named instead (`lsp_unsaved`).
-- A checkpoint holds them too, `:ReplaceUndo` brings them back. When
+- A checkpoint is always made and holds them too, `:ReplaceUndo` brings them back. When
   the server itself creates, renames or deletes a file, that is named
   (`lsp_operated`): undo brings back the old file, but leaves the new one. The
   checks above cover such a file, too, and one with unsaved changes is not

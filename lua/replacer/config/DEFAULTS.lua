@@ -47,7 +47,7 @@ return {
   -- when enabled.
   confirm_per_file = false,
   -- ALL-mode: snapshot every about-to-be-touched file before applying, so
-  -- :ReplaceUndo can restore them. See lua/replacer/checkpoint.lua.
+  -- :ReplaceUndo can restore them. With lsp = true always on. See lua/replacer/checkpoint.lua.
   checkpoint = false,
   -- Lua before/after callbacks around the apply pipeline. Each key takes a
   -- single function or a list of functions: { before_apply = fn, ... }.
