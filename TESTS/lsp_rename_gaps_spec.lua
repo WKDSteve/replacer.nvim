@@ -499,12 +499,12 @@ end
 do
   local p = project()
   local lsp = require("replacer.lsp_rename")
-  local real = lsp.try_rename_batch
-  lsp.try_rename_batch = function()
+  local real = lsp.prepare
+  lsp.prepare = function()
     error("out of cheese\nsecond line")
   end
   local spots = rename(p, answer(p))
-  lsp.try_rename_batch = real
+  lsp.prepare = real
   check("an error: it is said", heard("--lsp: the rename failed", "out of cheese"), said)
   check("an error: the first line of it", not heard("second line"), said)
   check(

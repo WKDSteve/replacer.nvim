@@ -53,7 +53,7 @@ a config change — see [commands.md](commands.md).
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `write_changes` | boolean | `true` | Write modified buffers on apply; `false` leaves them unsaved for you to review |
-| `confirm_all` | boolean | `true` | Confirm before replacing every match at once (`<C-a>`, `--all`, and `<CR>` in the picker after `<M-a>` or with every entry marked). With `false`, `<M-a>` then `<CR>` writes all of them without a question, in both pickers. In Telescope's normal mode every write asks, whatever this is set to |
+| `confirm_all` | boolean | `true` | Confirm before replacing every match at once (`<C-a>`, `--all`, and `<CR>` in the picker after `<M-a>` or with every entry marked). With `false`, `<M-a>` then `<CR>` writes all of them without a question, in both pickers. In Telescope's normal mode every write asks, whatever this is set to. Also lets `--lsp` ask before a rename that would do more or less than was asked for, see [APPLY.md](FEATURES/APPLY.md#soft-lsp-driven-rename) |
 | `confirm_wide_scope` | boolean | `false` | Extra confirmation for a non-buffer (cwd/dir) ALL apply |
 | `confirm_per_file` | boolean | `false` | ALL-mode: ask All/Skip/Only-some/Quit per file. **Supersedes** `confirm_all` and `confirm_wide_scope` when enabled |
 | `checkpoint` | boolean | `false` | ALL-mode: snapshot every touched file first, for `:ReplaceUndo` |
@@ -116,6 +116,11 @@ verbatim rather than raising.
 | `lsp_unsaved` | `--lsp: %d file(s) changed and not written: %s` | files, names |
 | `lsp_beyond` | `--lsp: the server also renamed in %d file(s) the search did not find: %s` | files, names |
 | `lsp_failed` | `--lsp: the rename failed: %s` | error |
+| `lsp_ask` | `Go on with the rename of the language server?` and `%s` two lines below | the lines that follow here |
+| `lsp_ask_left_out` | `%d left out: %s` | files, names |
+| `lsp_ask_unsaved` | `%d with unsaved changes of yours, written along: %s` | files, names |
+| `lsp_ask_confirm` | `%d the server wants confirmed: %s` | files, names |
+| `lsp_ask_beyond` | `%d you did not choose, changed as well: %s` | files, names |
 | `lsp_operated` | `--lsp: the server also created, renamed or deleted %d file(s), :ReplaceUndo may not take that back: %s` | files, names |
 | `surround_prompt` | `Surround with: ` | — |
 | `surround_cancelled` | `Surround: cancelled (no delimiter)` | — |

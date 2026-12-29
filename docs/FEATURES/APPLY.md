@@ -88,8 +88,19 @@ treated like those of a text replace:
   goes on.
 - A file the answer does not fit is left out in the same way: it was changed
   (buffer or disk) while the server worked, it is not on disk, its edits
-  overlap, two servers disagree about it, or the server wants the change to be
-  confirmed first.
+  overlap, two servers disagree about it, or it cannot be written.
+- Before anything is changed you are asked, once per run at most and only when
+  there is something to warn about: files that will be left out, files with
+  unsaved changes of yours that would be written along, and changes the server
+  wants confirmed. The question names them, and the files you did not choose.
+  "No" changes nothing and ends the run as cancelled; "Yes" goes on with the
+  rest, and does what the server wants confirmed. A rename that writes every
+  match asks nothing. In a review file by file or in the picker, whatever a
+  later apply would have to ask about is left out and named.
+- Where nobody can be asked (no UI, or `confirm_all`, `confirm_wide_scope` and
+  `confirm_per_file` ask nothing for this run, as for each pair of
+  `:ReplaceBatch`), files with unsaved changes of yours and changes the server
+  wants confirmed are left out and named, and the rest goes on.
 - The files are written, with the write hooks, and those the search did not
   find are named (`lsp_beyond`). With `write_changes = false`, or when the
   edit or a write failed, the unsaved ones are named instead (`lsp_unsaved`).
@@ -102,6 +113,6 @@ treated like those of a text replace:
   stands at its place.
 
 - **Module:** `lsp_rename.lua` (`M.looks_like_identifier`,
-  `M.try_rename_batch`), `lsp_write.lua` (`M.around`)
-- **Config:** `opts.lsp` (default `false`)
+  `M.prepare`), `lsp_write.lua` (`M.rename`)
+- **Config:** `opts.lsp` (default `false`), `opts.confirm_all` (default `true`)
 - **Usercmds:** `--lsp` flag on `:Replace`

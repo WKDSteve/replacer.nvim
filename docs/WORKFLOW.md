@@ -143,7 +143,9 @@ A match the server's edit may have changed already (its answer names no file
 the match can be found in, or the edit failed on the way) is not replaced as
 text, since that could rename it twice: a warning counts these and names the
 files. Files the server renames in beside the ones the search found are
-written and checkpointed as well, and named afterwards.
+written and checkpointed as well, and named afterwards. When files would be
+left out, or unsaved changes of yours written along, one question names them
+before anything is changed.
 That also means `--lsp` is safe to leave on by default for identifier-shaped
 renames across a mixed codebase; it costs nothing on matches it can't
 handle.

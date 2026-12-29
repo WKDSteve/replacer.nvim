@@ -257,13 +257,20 @@ end
 
 --- The snapshot before an apply of many matches at once, when `--checkpoint` or the option asks for one: the `!` form
 --- and the picker's apply-all both go through here. A snapshot that fails is said, and the apply goes on.
+--- With `--lsp` the pickers' call does nothing: the rename has to be planned first, the applier then calls `before_rename`.
 ---@param cfg RP_Config
 ---@param items RP_Match[]
 ---@return nil
 function M.before_apply(cfg, items)
-  if not cfg.checkpoint then
-    return
+  if cfg.checkpoint and not cfg.lsp then
+    M.before_rename(items)
   end
+end
+
+--- The snapshot before an apply with `--lsp`.
+---@param items RP_Match[]
+---@return nil
+function M.before_rename(items)
   local ok, id = pcall(M.create, items, true)
   if ok and id then
     notify.info(string.format("checkpoint '%s' created — :ReplaceUndo to revert", id))

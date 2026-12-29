@@ -234,14 +234,14 @@ end
 ---@param found { edit: table }[]
 ---@return table edit
 ---@return table<string, table[]> by_file  # `file_key` -> the text edits of that file
----@return { key: string, bufnr: integer|nil, unfit: boolean|nil }[] files  # one for each of the first entries of `edit`
----@return { change: table, unfit: boolean|nil }[] operations  # one for each of the entries of `edit` behind them
+---@return { key: string, bufnr: integer|nil, unfit: boolean|nil, confirm: boolean|nil }[] files  # one for each of the first entries of `edit`
+---@return { change: table, confirm: boolean }[] operations  # one for each of the entries of `edit` behind them
 local function merge_edits(found)
   local seen, keys, buffers = {}, {}, {}
   local by_file, files, operations = {}, {}, {}
   local file_of = {}
 
-  -- the server wants to be asked first ("outside of the workspace"): there is no such question here
+  -- the server wants the user to be asked first ("outside of the workspace")
   local function to_confirm(answer, id)
     return id ~= nil and part(part(answer.changeAnnotations)[id]).needsConfirmation == true
   end
@@ -273,7 +273,7 @@ local function merge_edits(found)
     end
     for _, e in ipairs(edits) do
       if to_confirm(answer, e.annotationId) then
-        file_of[key].unfit = true
+        file_of[key].confirm = true
       end
       local from, to = e.range.start, e.range["end"]
       local id =
@@ -293,7 +293,7 @@ local function merge_edits(found)
         if not seen[id] then
           seen[id] = true
           operations[#operations + 1] =
-            { change = change, unfit = to_confirm(f.edit, change.annotationId) }
+            { change = change, confirm = to_confirm(f.edit, change.annotationId) }
         end
       else
         add(f.edit, change.textDocument.uri, change.edits, change.textDocument.version)
@@ -477,6 +477,7 @@ local function files_of(plans, items, places)
       end
       if known then
         known.unfit = known.unfit or file.unfit
+        known.confirm = known.confirm or file.confirm
       end
     end
   end
@@ -486,7 +487,7 @@ local function files_of(plans, items, places)
     for _, operation in ipairs(plan.operations) do
       local change = operation.change
       local overwrite = part(change.options).overwrite == true
-      operation.keys = {}
+      operation.keys, operation.files = {}, {}
       local names = OPERATION_NAMES[change.kind] or {} -- Neovim raises for any other kind
       for _, name in ipairs(names) do
         operation.unfit = operation.unfit or not file_path(change[name])
@@ -494,17 +495,9 @@ local function files_of(plans, items, places)
       if operation.unfit then
         -- only the operation is left out: edits in the same file are a matter of their own
         local shown = change[names[1]]
-        shown = file_path(shown) or (type(shown) == "string" and shown) or tostring(change.kind)
-        files[#files + 1] = {
-          key = "operation|" .. shown,
-          path = shown,
-          bufnr = -1,
-          spots = 0,
-          matches = {},
-          edits = {},
-          encoding = plan.encoding,
-          unfit = true,
-        }
+        operation.path = file_path(shown)
+          or (type(shown) == "string" and shown)
+          or tostring(change.kind)
         names = {}
       end
       for _, name in ipairs(names) do
@@ -513,8 +506,9 @@ local function files_of(plans, items, places)
         local key = require("replacer.util.file_key").of(path) or path
         operation.keys[#operation.keys + 1] = key
         operation.path = operation.path or path
-        if stat and change.kind == "create" and not overwrite then
-          operation.moot = true -- Neovim would empty the file
+        if change.kind == "create" and not overwrite then
+          operation.creates = path
+          operation.moot = stat ~= nil -- Neovim would empty the file
         end
         if stat and name == "newUri" and not overwrite then
           operation.skipped = true -- by Neovim, which says so
@@ -532,12 +526,14 @@ local function files_of(plans, items, places)
               matches = {},
               edits = {},
               encoding = plan.encoding,
-              unfit = lost and not is_file, -- a folder is in no checkpoint
             }
+            known.unfit = lost and not is_file -- a folder is in no checkpoint
             by_key[key] = known
             files[#files + 1] = known
           end
-          known.operated = true
+          known.operations = known.operations or {}
+          table.insert(known.operations, operation)
+          table.insert(operation.files, known)
           known.lost = known.lost or lost
         end
       end
@@ -602,7 +598,11 @@ local function leave_out(plan, refused)
         kept[#kept + 1] = change
       end
     else
-      local out = operation.unfit or operation.moot
+      local out = operation.unfit
+        or operation.moot
+        or (operation.confirm and not operation.allowed)
+        -- there by now: Neovim would empty it
+        or (operation.creates and (vim.uv or vim.loop).fs_stat(operation.creates) ~= nil)
       for _, key in ipairs(operation.keys) do
         for other in pairs(refused) do
           out = out or key == other or vim.startswith(other, key .. "/") -- in a folder
@@ -612,6 +612,9 @@ local function leave_out(plan, refused)
         kept[#kept + 1] = change
         if operation.path and not operation.skipped then
           operated[#operated + 1] = { path = operation.path }
+          for _, touched in ipairs(operation.files) do
+            touched.operated = true
+          end
         end
       end
     end
@@ -622,31 +625,76 @@ local function leave_out(plan, refused)
   return operated
 end
 
----@class RP_LspAround
----@field before fun(files: RP_LspFile[], new_text: string): table<string, boolean> # the keys of the files to leave out
----@field after fun(files: RP_LspFile[], broken: boolean, operated: { path: string }[]) # once the edit is in the buffers
+---@class RP_LspOperation
+---@field change { kind: string }
+---@field path string|nil     # the file it is about, or what the server calls it
+---@field unfit boolean|nil   # it cannot be done
+---@field moot boolean|nil    # it would do nothing, or harm only
+---@field confirm boolean     # the server wants the user to be asked
+---@field allowed boolean|nil # and that is settled: without it, one to be confirmed is left out
+---@field keys string[]
+
+--- What a server wants to change. Nothing has been changed yet.
+---@class RP_LspJob
+---@field files RP_LspFile[]
+---@field operations RP_LspOperation[]
+---@field opened fun(): fun() # call it now to get what closes the buffers opened for the job so far
+---@field finish fun(refused: table<string, boolean>, applied?: fun(files: RP_LspFile[], broken: boolean, operated: { path: string }[])): RP_Match[], RP_Match[], RP_Match[]
+
+---@internal
+--- Notes which buffers there are. The function it returns, called later, notes those that came since, and returns what
+--- closes them again: a rename the user did not want leaves none behind.
+---@return fun(): fun()
+local function opened_since()
+  local before = {}
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    before[bufnr] = vim.api.nvim_buf_is_loaded(bufnr) and "loaded" or "known"
+  end
+  return function()
+    local new = {}
+    for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+      if before[bufnr] ~= "loaded" and (not before[bufnr] or vim.api.nvim_buf_is_loaded(bufnr)) then
+        new[#new + 1] = bufnr
+      end
+    end
+    return function()
+      for _, bufnr in ipairs(new) do
+        if
+          vim.api.nvim_buf_is_valid(bufnr)
+          and not vim.bo[bufnr].modified
+          and #vim.fn.win_findbuf(bufnr) == 0
+          and (before[bufnr] or not vim.bo[bufnr].buflisted)
+        then
+          pcall(vim.api.nvim_buf_delete, bufnr, { unload = before[bufnr] ~= nil })
+        end
+      end
+    end
+  end
+end
 
 local track_ns = vim.api.nvim_create_namespace("replacer.lsp_rename")
 
---- Attempt LSP rename for every item in `items`, blocking (vim.wait) until
+--- Ask the servers for the rename of every item in `items`, blocking (vim.wait) until
 --- every server answered or `timeout_ms` elapses. The answers are collected
 --- first and applied together: applying each one as it arrives would run the
 --- second edit of a symbol on text the first already changed. An answer after
 --- the timeout is ignored, its item is a fallback (never applied twice).
 ---
---- `fallback` is what may be replaced as text: nothing of the server reached it, and its position is the one after the
+--- Nothing is changed here: that is what `finish` of the result does, which leaves out the files whose keys are in
+--- `refused`, tells `applied` once the edit is in the buffers, and returns three lists, `lsp_renamed`, `fallback` and
+--- `held`. `fallback` is what may be replaced as text: nothing of the server reached it, and its position is the one after the
 --- rename. An item the server's edit may have changed, or whose answer names no file it can be found in, is in neither
---- list but in `held`: a text replace over it could rename it a second time. One in a file that `around.before` refuses
+--- list but in `held`: a text replace over it could rename it a second time. One in a refused file
 --- is in none of the three: that file is not touched, by the server or as text.
 ---@param items RP_Match[]
 ---@param new_text string
 ---@param timeout_ms integer|nil
----@param around RP_LspAround|nil  # asked before the server's edit is applied, told after it
----@return RP_Match[] lsp_renamed, RP_Match[] fallback, RP_Match[] held
+---@return RP_LspJob
 ---@see replacer.apply.apply_matches
-function M.try_rename_batch(items, new_text, timeout_ms, around)
+function M.prepare(items, new_text, timeout_ms)
   ---@type RP_Match[], RP_Match[], RP_Match[]
   local lsp_renamed, fallback, held = {}, {}, {}
+  local opened = opened_since()
   items = vim.tbl_filter(function(it)
     if renamed_before(it) then
       held[#held + 1] = it
@@ -705,7 +753,14 @@ function M.try_rename_batch(items, new_text, timeout_ms, around)
   end
 
   if #order == 0 then
-    return lsp_renamed, vim.list_extend(fallback, items), held
+    return {
+      files = {},
+      operations = {},
+      opened = opened,
+      finish = function()
+        return lsp_renamed, vim.list_extend(fallback, items), held
+      end,
+    }
   end
 
   local plans = {}
@@ -723,7 +778,7 @@ function M.try_rename_batch(items, new_text, timeout_ms, around)
     }
   end
 
-  -- where every match stands, before anything moves it
+  -- where every match stands
   local places, keys = {}, {}
   for i, it in ipairs(items) do
     local ok, bufnr = pcall(vim.fn.bufadd, it.path)
@@ -731,7 +786,7 @@ function M.try_rename_batch(items, new_text, timeout_ms, around)
       keys[bufnr] = keys[bufnr] or file_key(bufnr)
       local key = keys[bufnr]
       local line = vim.api.nvim_buf_get_lines(bufnr, it.lnum - 1, it.lnum, false)[1] or ""
-      local place = { bufnr = bufnr, key = key, tick = vim.api.nvim_buf_get_changedtick(bufnr) }
+      local place = { bufnr = bufnr, key = key }
       for _, plan in ipairs(plans) do
         local edits = plan.by_file[key]
         if edits then
@@ -748,96 +803,128 @@ function M.try_rename_batch(items, new_text, timeout_ms, around)
           place.answered = plan.changes
         end
       end
-      if place.known and not place.met then
-        local ok_mark, mark =
-          pcall(vim.api.nvim_buf_set_extmark, bufnr, track_ns, it.lnum - 1, it.col0, {})
-        place.mark = ok_mark and mark or nil
-      end
       places[i] = place
     end
   end
 
-  local files, refused = files_of(plans, items, places), {}
+  local files, operations = files_of(plans, items, places), {}
+  for _, plan in ipairs(plans) do
+    vim.list_extend(operations, plan.operations)
+  end
   for _, file in ipairs(files) do
     file.fits = function()
-      return fits(file, ticks, new_text, olds)
-    end
-  end
-  if around and #files > 0 then
-    refused = around.before(files, new_text)
-  elseif not around then
-    for _, file in ipairs(files) do
-      refused[file.key] = not file.fits() or nil
-    end
-  end
-  local operated = {}
-  for _, plan in ipairs(plans) do
-    vim.list_extend(operated, leave_out(plan, refused))
-  end
-
-  local broken = false -- an edit that raised on the way: what it reached is not known
-  for _, plan in ipairs(plans) do
-    if plan.changes then
-      local ok = pcall(vim.lsp.util.apply_workspace_edit, plan.edit, plan.encoding)
-      broken = broken or not ok
-    end
-  end
-
-  if around and #files + #operated > 0 then
-    around.after(
-      vim.tbl_filter(function(file)
-        return not refused[file.key]
-      end, files),
-      broken,
-      operated
-    )
-  end
-
-  -- files an answer was about without naming them: every match in them is in doubt
-  local doubtful = {}
-  for i = 1, #items do
-    local p = places[i]
-    if p and not p.known and not refused[p.key] then
-      local changed = not vim.api.nvim_buf_is_valid(p.bufnr)
-        or vim.api.nvim_buf_get_changedtick(p.bufnr) ~= p.tick
-      doubtful[p.key] = doubtful[p.key] or p.answered or changed
-    end
-  end
-
-  for i, it in ipairs(items) do
-    local p = places[i]
-    if not p then
-      fallback[#fallback + 1] = it
-    elseif refused[p.key] then
-      if not around then -- which would have said so
-        held[#held + 1] = it
+      local fit = fits(file, ticks, new_text, olds)
+      -- from here on for the ones just loaded, too: the user may be asked before the edit is applied
+      if fit and vim.api.nvim_buf_is_valid(file.bufnr) then
+        ticks[file.bufnr] = ticks[file.bufnr] or vim.api.nvim_buf_get_changedtick(file.bufnr)
       end
-    elseif p.met == "renamed" and not broken then
-      lsp_renamed[#lsp_renamed + 1] = it
-    elseif p.met or doubtful[p.key] or (broken and (p.known or p.answered)) then
-      held[#held + 1] = it
-    elseif not p.known then
-      fallback[#fallback + 1] = it
-    else
-      -- the server changed the file around it: it may have moved
-      local ok, pos = pcall(vim.api.nvim_buf_get_extmark_by_id, p.bufnr, track_ns, p.mark or 0, {})
-      local line = ok
-        and pos[1]
-        and vim.api.nvim_buf_get_lines(p.bufnr, pos[1], pos[1] + 1, false)[1]
-      if line and line:sub(pos[2] + 1, pos[2] + #it.old) == it.old then
-        fallback[#fallback + 1] =
-          vim.tbl_extend("force", it, { lnum = pos[1] + 1, col0 = pos[2], line = line })
+      return fit
+    end
+  end
+
+  local function finish(refused, applied)
+    local operated = {}
+    for _, plan in ipairs(plans) do
+      vim.list_extend(operated, leave_out(plan, refused))
+    end
+
+    -- what the edit moves is found again by a mark
+    for i, it in ipairs(items) do
+      local p = places[i]
+      if p and vim.api.nvim_buf_is_valid(p.bufnr) then
+        p.tick = vim.api.nvim_buf_get_changedtick(p.bufnr)
+        if p.known and not p.met then
+          local ok, mark =
+            pcall(vim.api.nvim_buf_set_extmark, p.bufnr, track_ns, it.lnum - 1, it.col0, {})
+          p.mark = ok and mark or nil
+        end
+      end
+    end
+
+    local broken = false -- an edit that raised on the way: what it reached is not known
+    for _, plan in ipairs(plans) do
+      if plan.changes then
+        local ok = pcall(vim.lsp.util.apply_workspace_edit, plan.edit, plan.encoding)
+        broken = broken or not ok
+      end
+    end
+
+    if applied and #files + #operated > 0 then
+      applied(
+        vim.tbl_filter(function(file)
+          return not refused[file.key]
+        end, files),
+        broken,
+        operated
+      )
+    end
+
+    -- files an answer was about without naming them: every match in them is in doubt
+    local doubtful = {}
+    for i = 1, #items do
+      local p = places[i]
+      if p and not p.known and not refused[p.key] then
+        local changed = not vim.api.nvim_buf_is_valid(p.bufnr)
+          or vim.api.nvim_buf_get_changedtick(p.bufnr) ~= p.tick
+        doubtful[p.key] = doubtful[p.key] or p.answered or changed
+      end
+    end
+
+    for i, it in ipairs(items) do
+      local p = places[i]
+      if not p then
+        fallback[#fallback + 1] = it
+      elseif refused[p.key] then -- luacheck: ignore 542
+        -- left as it is; who refused it says so
+      elseif p.met == "renamed" and not broken then
+        lsp_renamed[#lsp_renamed + 1] = it
+      elseif p.met or doubtful[p.key] or (broken and (p.known or p.answered)) then
+        held[#held + 1] = it
+      elseif not p.known then
+        fallback[#fallback + 1] = it
       else
-        held[#held + 1] = it
+        -- the server changed the file around it: it may have moved
+        local ok, pos =
+          pcall(vim.api.nvim_buf_get_extmark_by_id, p.bufnr, track_ns, p.mark or 0, {})
+        local line = ok
+          and pos[1]
+          and vim.api.nvim_buf_get_lines(p.bufnr, pos[1], pos[1] + 1, false)[1]
+        if line and line:sub(pos[2] + 1, pos[2] + #it.old) == it.old then
+          fallback[#fallback + 1] =
+            vim.tbl_extend("force", it, { lnum = pos[1] + 1, col0 = pos[2], line = line })
+        else
+          held[#held + 1] = it
+        end
       end
     end
+    for _, bufnr in ipairs(vim.tbl_keys(keys)) do
+      if vim.api.nvim_buf_is_valid(bufnr) then
+        vim.api.nvim_buf_clear_namespace(bufnr, track_ns, 0, -1)
+      end
+    end
+    return lsp_renamed, fallback, held
   end
-  for _, bufnr in ipairs(vim.tbl_keys(keys)) do
-    if vim.api.nvim_buf_is_valid(bufnr) then
-      vim.api.nvim_buf_clear_namespace(bufnr, track_ns, 0, -1)
+
+  return { files = files, operations = operations, opened = opened, finish = finish }
+end
+
+--- `prepare` and `finish` in one, for a caller that asks nobody: files the answer does not fit are left out, and so is
+--- what the server wants confirmed.
+---@param items RP_Match[]
+---@param new_text string
+---@param timeout_ms integer|nil
+---@return RP_Match[] lsp_renamed, RP_Match[] fallback, RP_Match[] held  # `held` with those in a file left out
+function M.try_rename_batch(items, new_text, timeout_ms)
+  local job = M.prepare(items, new_text, timeout_ms)
+  local refused, left_out = {}, {}
+  for _, file in ipairs(job.files) do
+    if file.confirm or not file.fits() then
+      refused[file.key] = true
+      vim.list_extend(left_out, file.matches)
     end
   end
-  return lsp_renamed, fallback, held
+  local lsp_renamed, fallback, held = job.finish(refused)
+  return lsp_renamed, fallback, vim.list_extend(held, left_out)
 end
 
 --- Attempt an LSP rename for one match. Calls `on_done(ok)` exactly once: true
