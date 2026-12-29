@@ -297,6 +297,14 @@ Keys other than <CR> and <M-a> are configurable via `keymaps` in setup(), see
     plan-2.patch, ... A pair without matches writes none. Each plan is made
     against the files as they are, not on top of the pairs before it.
 
+                                                            *:Anonymize*
+:[range]Anonymize [nolocations]
+    Replace secrets, e-mail addresses and their domains, phone numbers,
+    profile paths, hosts and IP/MAC addresses by placeholders, in the range
+    or the whole buffer. Names in running text are not found: read the
+    result before it goes out. `nolocations` keeps paths, hosts and
+    addresses of machines. Needs lib.nvim.anonymize; `u` takes it back.
+
                                                             *:ReplaceFNames*
 :ReplaceFNames[!] {old} {new} [scope] [--dry]
     Rename every file/directory under [scope] whose basename contains

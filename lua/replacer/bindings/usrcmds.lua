@@ -34,6 +34,7 @@ M.REGISTRY = {
   },
   { module = "replacer.batch", commands = { "ReplaceBatch" }, needs_run = true },
   { module = "replacer.fnames", commands = { "ReplaceFNames" }, needs_run = false },
+  { module = "replacer.anonymize", commands = { "Anonymize" }, needs_run = false },
 }
 
 ---@internal

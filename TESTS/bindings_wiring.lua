@@ -46,7 +46,7 @@ end
 --------------------------------------------------------------------------------
 do
   local names = usrcmds.names()
-  check("usrcmds.names(): thirteen commands, per the module's own header", #names == 13, #names)
+  check("usrcmds.names(): fourteen commands, per the module's own header", #names == 14, #names)
 
   local set = {}
   for _, n in ipairs(names) do
@@ -66,6 +66,7 @@ do
     "ReplaceSavePreset",
     "ReplaceBatch",
     "ReplaceFNames",
+    "Anonymize",
   }) do
     check("usrcmds.names(): includes " .. expect, set[expect] == true)
   end
