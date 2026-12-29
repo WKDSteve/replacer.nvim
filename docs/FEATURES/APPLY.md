@@ -81,7 +81,9 @@ look like plain identifiers and whose buffer has an LSP client that
 supports rename; always falls back to a plain text edit otherwise. A match that
 is only part of a longer name (`foo` in `foobar`) is a plain text edit, too.
 Nothing is ever renamed twice: a match the server's edit may have changed
-already is left alone and reported (`lsp_held`).
+already is left alone and reported (`lsp_held`). An answer that is no edit at
+all is reported, too (`lsp_unreadable`): only the matches are replaced then, as
+text. No answer or an empty one falls back silently.
 
 The server may rename in files the search did not find. All of its files are
 treated like those of a text replace:

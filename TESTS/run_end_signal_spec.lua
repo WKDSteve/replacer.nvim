@@ -126,6 +126,7 @@ do
     return {
       files = {},
       operations = {},
+      unreadable = {},
       opened = function() end,
       finish = function()
         return renamed, fallback, {}

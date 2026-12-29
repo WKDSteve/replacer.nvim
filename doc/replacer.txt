@@ -1025,7 +1025,9 @@ Genuinely best-effort: mixed results (some matches LSP-renamed, others
 plain-text) are normal and expected in one run. A match the server's edit
 may have changed already (its answer names no file the match can be found
 in, or the edit failed on the way) is not replaced as text, since that
-could rename it twice: a warning counts these and names the files.
+could rename it twice: a warning counts these and names the files. An answer
+that is no edit at all is said as well: only the matches are replaced then, as
+text. An empty answer falls back without a word.
 
 The server may rename in files the search did not find. All of its files are
 treated like those of a text replace: safe_mode and a before_apply hook can
@@ -1102,6 +1104,8 @@ config.quiet = true (warnings/errors always show): >lua
     lsp_unsaved           files --lsp changed and did not write      files, names
     lsp_beyond            files it renamed in beside those found     files, names
     lsp_failed            the --lsp rename raised an error          error
+    lsp_unreadable        matches replaced as text, the answer is
+                          no edit                                    spots, files
     lsp_ask               the question of --lsp                      the lines below
     lsp_ask_left_out      files that will be left out                files, names
     lsp_ask_unsaved       files with unsaved changes of yours        files, names
