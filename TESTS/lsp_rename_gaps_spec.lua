@@ -100,7 +100,8 @@ local function edit(from, to, new)
   }
 end
 local function change(path, edits, version)
-  return { textDocument = { uri = lsp_uri.from_fname(path), version = version }, edits = edits }
+  local uri = path:find("^%a%a+:") and path or lsp_uri.from_fname(path)
+  return { textDocument = { uri = uri, version = version }, edits = edits }
 end
 ---The rename in both files, `...` behind it.
 local function answer(p, ...)
@@ -346,6 +347,145 @@ do
   )
   checkpoint.undo()
   check("a renamed file: undo brings back the old one", read(p.b) == "use foo\n", read(p.b))
+end
+
+-- a file operation the server wants confirmed: it alone is left out, the edits are not
+local function both_renamed(p)
+  return read(p.a) == "bar = 1\n" and read(p.b) == "use bar\n"
+end
+local NOTES = { ask = { label = "Sure?", needsConfirmation = true } }
+for kind, make in pairs({
+  create = function(p)
+    return operation("create", p.other), nil, "other.txt"
+  end,
+  delete = function(p)
+    write(p.other, "precious\n")
+    return operation("delete", p.other), "precious\n", "other.txt"
+  end,
+  rename = function(p)
+    write(p.other, "precious\n")
+    local new = vim.fs.dirname(p.other) .. "/new.txt"
+    return {
+      kind = "rename",
+      oldUri = lsp_uri.from_fname(p.other),
+      newUri = lsp_uri.from_fname(new),
+    },
+      "precious\n",
+      "other.txt"
+  end,
+}) do
+  local p = project()
+  local change_, before, name = make(p)
+  change_.annotationId = "ask"
+  local result = answer(p, change_)
+  result.changeAnnotations = NOTES
+  local spots = rename(p, result)
+  check(
+    kind .. " to be confirmed: the rest is renamed",
+    both_renamed(p) and spots == 1,
+    { read(p.a), read(p.b), said }
+  )
+  check(kind .. " to be confirmed: not done", read(p.other) == before, read(p.other))
+  check(
+    kind .. " to be confirmed: its file is named, only that",
+    heard("1 file(s) left out", name) and not heard("new.txt"),
+    said
+  )
+end
+do
+  local p = project()
+  local moved = {
+    kind = "rename",
+    oldUri = lsp_uri.from_fname(p.a),
+    newUri = lsp_uri.from_fname(p.other),
+    annotationId = "ask",
+  }
+  local result = answer(p, moved)
+  result.changeAnnotations = NOTES
+  rename(p, result)
+  check("rename of an edited file to be confirmed: it is edited", both_renamed(p), said)
+end
+
+-- what a server may leave out or send as null
+do
+  local null = vim.NIL
+  for name, make in pairs({
+    ["null for everything optional"] = function(p)
+      local result = answer(p)
+      for _, c in ipairs(result.documentChanges) do
+        c.textDocument.version = null
+        c.edits[1].annotationId = null
+      end
+      result.changeAnnotations, result.changes = null, null
+      return result
+    end,
+    ["null for documentChanges, the edits in changes"] = function(p)
+      return {
+        documentChanges = null,
+        changes = {
+          [lsp_uri.from_fname(p.a)] = { edit(0, 3) },
+          [lsp_uri.from_fname(p.b)] = { edit(4, 7) },
+        },
+      }
+    end,
+    ["empty documentChanges, the edits in changes"] = function(p)
+      return {
+        documentChanges = {},
+        changes = {
+          [lsp_uri.from_fname(p.a)] = { edit(0, 3) },
+          [lsp_uri.from_fname(p.b)] = { edit(4, 7) },
+        },
+      }
+    end,
+    ["an annotation that is not there"] = function(p)
+      local result = answer(p)
+      result.documentChanges[2].edits[1].annotationId = "gone"
+      return result
+    end,
+    ["null for an annotation"] = function(p)
+      local result = answer(p)
+      result.documentChanges[2].edits[1].annotationId = "ask"
+      result.changeAnnotations = { ask = null }
+      return result
+    end,
+    ["null for the options of an operation"] = function(p)
+      write(p.other, "precious\n")
+      return answer(p, operation("create", p.other, null))
+    end,
+  }) do
+    local p = project()
+    rename(p, make(p))
+    check(name .. ": both files are renamed", both_renamed(p), { read(p.a), read(p.b), said })
+    check(
+      name .. ": no other file is touched",
+      read(p.other) == nil or read(p.other) == "precious\n"
+    )
+  end
+
+  for name, uri in pairs({
+    ["another scheme"] = "jdt://contents/A.class",
+    ["no address"] = "just text",
+    ["null"] = null,
+  }) do
+    local p = project()
+    rename(p, answer(p, { kind = "create", uri = uri }))
+    check(
+      "a file operation on " .. name .. ": left out, the rest is renamed",
+      both_renamed(p) and heard("left out", uri == null and "create" or uri),
+      { read(p.a), read(p.b), said }
+    )
+    check("a file operation on " .. name .. ": no folder is made", vim.fn.isdirectory("jdt:") == 0)
+    p = project()
+    rename(p, answer(p, { kind = "rename", oldUri = lsp_uri.from_fname(p.b), newUri = uri }))
+    check(
+      "a file renamed to " .. name .. ": it stays, with its edits",
+      both_renamed(p) and heard("left out", "b.txt"),
+      { read(p.a), read(p.b), said }
+    )
+  end
+  local p = project()
+  rename(p, answer(p, change("jdt://contents/A.class", { edit(0, 3) })))
+  check("edits in another scheme: left out", both_renamed(p) and heard("left out", "jdt:"), said)
 end
 
 vim.fn.stdpath = stdpath
