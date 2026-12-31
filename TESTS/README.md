@@ -64,6 +64,9 @@ See `.github/workflows/ci.yml` for the CI call.
   emoji) byte-offset correctness through search/compute/apply.
 - `rg_partial_failure.lua` — ripgrep exit 2 from unreadable paths only (broken
   symlinks) is a partial success (matches kept); a real rg error still fails.
+- `lsp_rename_column_spec.lua` — the column `--lsp` asks the server for, in the
+  unit it counts in, without a deprecated call, and with the `str_utfindex` of
+  Neovim 0.10.
 - `lsp_rename_once_spec.lua` — `--lsp` never replaces a match a second time as
   text: a server that spells a linked folder in its own way, an answer for an
   unknown file, a failed edit, a later spot of a rename already done.

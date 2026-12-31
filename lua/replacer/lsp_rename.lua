@@ -115,11 +115,19 @@ local function server_column(line, col0, encoding)
   if encoding == "utf-8" then
     return col0
   end
-  local ok, utf32, utf16 = pcall(vim.str_utfindex, line:sub(1, col0))
-  if not ok then
+  local before = line:sub(1, col0)
+  local unit = encoding == "utf-32" and "utf-32" or "utf-16"
+  local ok, column = pcall(vim.str_utfindex, before, unit)
+  if ok then
+    return column
+  end
+  -- Up to 0.10 the second argument was the byte index, and both counts came back.
+  ---@diagnostic disable-next-line: missing-parameter
+  local ok_old, utf32, utf16 = pcall(vim.str_utfindex, before)
+  if not ok_old then
     return col0
   end
-  return encoding == "utf-32" and utf32 or utf16
+  return unit == "utf-32" and utf32 or utf16
 end
 
 ---@internal
