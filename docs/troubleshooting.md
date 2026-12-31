@@ -190,6 +190,28 @@ require("replacer").setup({
 
 ---
 
+### Scenario 7: "the fzf picker freezes while typing"
+
+fzf 0.44 can hang for good on a key that arrives while it runs a command of its
+own. fzf-lua has it run one when the query matches nothing, to empty the
+preview, so it happens when you type on at `0/…`
+([junegunn/fzf#3516](https://github.com/junegunn/fzf/issues/3516)).
+
+```bash
+fzf --version   # the package of Ubuntu 24.04 is 0.44.1
+```
+
+Every hang seen so far was with 0.44, so try a newer fzf than the packaged one.
+Or use Telescope, which starts no fzf:
+
+```lua
+require("replacer").setup({
+  engine = "telescope",
+})
+```
+
+---
+
 ## Common Pitfalls
 
 ### 1. Literal vs Regex Mode
