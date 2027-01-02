@@ -1,7 +1,9 @@
 -- "Replace in this file or folder" in the real tree of filetree.nvim, up to the files: the key and the context menu of
 -- the tree, the two questions, the real ripgrep, the real telescope picker, the text written. The matches are those of
 -- the chosen node only, one rg is started for it and ends, and the editor takes keys while it runs: an `rg` of the
--- sheet stands before the real one on PATH, notes each start and holds it until the sheet lets it go.
+-- sheet stands before the real one on PATH, notes each start and holds it until the sheet lets it go. The process
+-- list is asked too, as a task manager would: one process while the search runs, no rg left after it, whoever
+-- started it (an rg started by its full path goes past the stand-in).
 -- filetree.nvim, telescope.nvim and plenary.nvim are no dependency: a reported skip where one is missing (CI), so no
 -- `feature`. `tree_action_spec.lua` checks the action without a tree.
 return {
@@ -54,6 +56,23 @@ return {
       vim.fn.setfperm(bin .. "/rg", "rwx------")
       vim.env.PATH = bin .. ":" .. vim.env.PATH
       _G.starts = function() return vim.fn.readfile(_G.log) end
+      -- the processes below this editor that are an rg, or the one of the stand-in, whose pid is in its log
+      _G.rgs = function()
+        local first = _G.starts()[1]
+        local held = first and tonumber(first:match("^%d+"))
+        local found = {}
+        local function walk(pid)
+          for _, child in ipairs(vim.api.nvim_get_proc_children(pid)) do
+            local proc = vim.api.nvim_get_proc(child)
+            if proc and (child == held or vim.fs.basename(proc.name) == "rg") then
+              found[#found + 1] = child
+            end
+            walk(child)
+          end
+        end
+        walk(vim.fn.getpid())
+        return found, held
+      end
 
       require("replacer").setup({ engine = "telescope", deps_popup = false, tree = { key = "gR" } })
       vim.cmd.edit("README.md")
@@ -106,6 +125,13 @@ return {
       expect = [[vim.uv.fs_stat(_G.hold) ~= nil and _G.rows_with("Select matches") == 0]],
       note = "rg still runs",
     },
+    {
+      expect = [[(function()
+        local found, held = _G.rgs()
+        return #found == 1 and found[1] == held
+      end)()]],
+      note = "the process list: this one rg, no other",
+    },
     { lua = [[vim.fn.delete(_G.hold)]], note = "rg may go on" },
     { wait = [[_G.rows_with("2 / 2") == 1]], note = "the picker opens with two matches" },
     {
@@ -121,6 +147,7 @@ return {
       wait = [[vim.uv.kill(tonumber(_G.starts()[1]:match("^%d+")), 0) ~= 0]],
       note = "and it has ended",
     },
+    { wait = "#(_G.rgs()) == 0", note = "the process list: no rg is left" },
     { input = "<C-a>" },
     { wait = [[_G.rows_with("Apply replacement to ALL 2 spot(s)?") == 1]] },
     { input = "y" },
@@ -199,5 +226,6 @@ return {
     { wait = [[_G.rows_with("1 / 1") == 1 and _G.rows_with("other/c.txt:1:1") == 1]] },
     { input = "<CR>" },
     { wait = [[_G.texts() == "readme|pin other|pin one|pin two"]], note = "and is written there" },
+    { wait = "#(_G.rgs()) == 0", note = "nothing runs on after the last run" },
   },
 }
