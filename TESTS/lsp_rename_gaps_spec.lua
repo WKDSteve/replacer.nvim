@@ -572,7 +572,11 @@ do -- the client of Neovim: the server hears that the file has another name
     return true
   end
   client.supports_method = function(_, method)
-    return method == "textDocument/rename" -- for anything else Neovim would ask it on its own
+    -- for anything else Neovim would ask it on its own
+    return vim.list_contains(
+      { "textDocument/rename", "textDocument/didOpen", "textDocument/didClose" },
+      method
+    )
   end
   vim.lsp.get_clients = function()
     return { client }
