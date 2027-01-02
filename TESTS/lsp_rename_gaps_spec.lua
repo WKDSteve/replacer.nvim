@@ -25,6 +25,23 @@ local function check(name, cond, extra)
 end
 
 vim.o.swapfile = false
+-- Windows refuses a rename (EPERM) for the moment in which a virus scanner has a file open that was just written
+if vim.fn.has("win32") == 1 then
+  local uv = vim.uv or vim.loop
+  local fs_rename = uv.fs_rename
+  ---@diagnostic disable-next-line: duplicate-set-field
+  uv.fs_rename = function(...)
+    local done, err, code
+    for _ = 1, 20 do
+      done, err, code = fs_rename(...)
+      if done or code ~= "EPERM" then
+        break
+      end
+      uv.sleep(25)
+    end
+    return done, err, code
+  end
+end
 local tmp = vim.fs.normalize(vim.fn.tempname())
 vim.fn.mkdir(tmp .. "/data", "p")
 -- the checkpoints of this test, not those of whoever runs it
@@ -690,6 +707,125 @@ do -- nor by a second rename, in the same answer or in a later one: Neovim itsel
     "a neighbour without a file: nothing is said of `:write`",
     not heard("other.txt", "refuse"),
     said
+  )
+end
+do -- Neovim tells such a change once, to whoever asks first, or not at all: nothing may rest on that
+  for _, how in ipairs({ "the user has heard of it", "a rename failed", "'eventignorewin'" }) do
+    for _, typed in ipairs({ true, false }) do
+      local p = project()
+      local folder = vim.fs.dirname(p.a)
+      write(p.other, "precious\n")
+      vim.cmd("silent edit " .. vim.fn.fnameescape(p.other))
+      local bufnr, window = vim.api.nvim_get_current_buf(), vim.api.nvim_get_current_win()
+      vim.bo[bufnr].autoread = false
+      if typed then
+        add_line(p.other, "typing")
+      end
+      write_elsewhere(p.other, "written by another program\n")
+      local request = answer(p, move(folder, folder .. "-new"))
+      local real = (vim.uv or vim.loop).fs_rename
+      if how == "the user has heard of it" then
+        vim.api.nvim_create_autocmd("FileChangedShell", {
+          buffer = bufnr,
+          once = true,
+          callback = function()
+            vim.v.fcs_choice = ""
+          end,
+        })
+        vim.cmd("silent! checktime " .. bufnr)
+      elseif how == "a rename failed" then
+        ---@diagnostic disable-next-line: duplicate-set-field
+        (vim.uv or vim.loop).fs_rename = function()
+          return nil, "EPERM: not now"
+        end
+        pcall(rename, p, request);
+        (vim.uv or vim.loop).fs_rename = real
+        -- what it has to find again
+        for path, text in pairs({ [p.a] = "foo = 1", [p.b] = "use foo" }) do
+          vim.api.nvim_buf_set_lines(load(path), 0, -1, false, { text })
+          vim.api.nvim_buf_call(load(path), function()
+            vim.cmd("silent write!")
+          end)
+        end
+        said = {}
+        request = answer(p, move(folder, folder .. "-new"))
+      elseif vim.fn.exists("+eventignorewin") == 1 then
+        vim.wo[window].eventignorewin = "FileChangedShell"
+      end
+      rename(p, request)
+      if vim.fn.exists("+eventignorewin") == 1 then
+        vim.wo[window].eventignorewin = ""
+      end
+      local named = vim.api.nvim_buf_get_name(bufnr):find("-new", 1, true) ~= nil
+      -- under the old name Neovim would ask, and wait
+      local ok, err = pcall(vim.api.nvim_buf_call, bufnr, function()
+        assert(named, "not renamed")
+        vim.cmd("silent write")
+      end)
+      check(
+        ("%s neighbour with a file changed before, %s: `:write` refuses, and it is said"):format(
+          typed and "a changed" or "an unchanged",
+          how
+        ),
+        named
+          and not ok
+          and tostring(err):find("E13", 1, true) ~= nil
+          and read(folder .. "-new/other.txt") == "written by another program\n"
+          and heard("-new/other.txt", "refuse"),
+        { named, ok, err, read(folder .. "-new/other.txt"), said }
+      )
+    end
+  end
+end
+do -- a plugin reads and writes the files of the old name: the file does not hold the text of the buffer
+  local p = project()
+  local folder = vim.fs.dirname(p.a)
+  write(folder .. "/x.enc", "decoded\n") -- the same by chance: also then it is the plugin's
+  local ids = {
+    vim.api.nvim_create_autocmd("BufReadCmd", {
+      pattern = "*.enc",
+      callback = function(args)
+        vim.api.nvim_buf_set_lines(args.buf, 0, -1, false, { "decoded" })
+        vim.bo[args.buf].fileformat = "unix"
+        vim.bo[args.buf].modified = false
+      end,
+    }),
+    vim.api.nvim_create_autocmd("BufWriteCmd", { pattern = "*.enc", callback = function() end }),
+  }
+  vim.cmd("silent edit " .. vim.fn.fnameescape(folder .. "/x.enc"))
+  local bufnr = vim.api.nvim_get_current_buf()
+  rename(p, answer(p, move(folder .. "/x.enc", folder .. "/x.bak")))
+  for _, id in ipairs(ids) do
+    vim.api.nvim_del_autocmd(id)
+  end
+  local named = vim.api.nvim_buf_get_name(bufnr):find("x.bak", 1, true) ~= nil
+  local ok, err = pcall(vim.api.nvim_buf_call, bufnr, function()
+    vim.cmd("silent write")
+  end)
+  check(
+    "a file that a plugin writes, renamed out of its names: `:write` refuses",
+    named and not ok and tostring(err):find("E13", 1, true) ~= nil,
+    { named, ok, err, said }
+  )
+end
+do -- a text the buffer knows is not a change: written by the user, then typed
+  local p = project()
+  local folder = vim.fs.dirname(p.a)
+  write(p.other, "precious\n")
+  local bufnr = add_line(p.other, "typing") or vim.fn.bufnr(p.other)
+  vim.api.nvim_buf_call(bufnr, function()
+    vim.cmd("silent write")
+    vim.cmd("let &l:undolevels = &l:undolevels") -- what follows is another change, as it is when typed
+  end)
+  add_line(p.other, "more")
+  rename(p, answer(p, move(folder, folder .. "-new")))
+  local ok, err = pcall(vim.api.nvim_buf_call, bufnr, function()
+    vim.cmd("silent write")
+  end)
+  check(
+    "a neighbour that was written and changed again: `:write` works",
+    ok and read(folder .. "-new/other.txt"):find("more", 1, true) ~= nil,
+    { ok, err, said }
   )
 end
 do -- where no autocommand runs, the unsaved text beside the renamed files is not written either
