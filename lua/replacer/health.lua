@@ -3,11 +3,16 @@
 local M = {}
 
 ---@internal
---- Check if command exists in PATH
+--- Check if command exists in PATH (a file of the current folder does not count)
 ---@param cmd string
 ---@return boolean
 local function cmd_exists(cmd)
-  return vim.fn.executable(cmd) == 1
+  -- the health check has to run without lib.nvim too: it is what reports that
+  local ok, executable = pcall(require, "lib.nvim.cross.executable")
+  if not ok then
+    return vim.fn.executable(cmd) == 1
+  end
+  return executable.installed(cmd)
 end
 
 ---@internal

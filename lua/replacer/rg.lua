@@ -465,7 +465,7 @@ end
 ---@return "ripgrep"|"vimgrep"
 local function pick_backend(cfg)
   local want = cfg.search_engine or "auto"
-  local has_rg = vim.fn.executable("rg") == 1
+  local has_rg = require("lib.nvim.cross.executable").installed("rg")
   if want == "vimgrep" then
     return "vimgrep"
   end

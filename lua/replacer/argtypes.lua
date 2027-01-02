@@ -51,7 +51,7 @@ local function ripgrep_types()
     return rg_types or {}
   end
 
-  if vim.fn.executable("rg") ~= 1 then
+  if not require("lib.nvim.cross.executable").installed("rg") then
     rg_types = false
     return {}
   end
