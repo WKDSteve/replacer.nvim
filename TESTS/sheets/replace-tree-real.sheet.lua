@@ -2,8 +2,8 @@
 -- the tree, the two questions, the real ripgrep, the real telescope picker, the text written. The matches are those of
 -- the chosen node only, one rg is started for it and ends, and the editor takes keys while it runs: an `rg` of the
 -- sheet stands before the real one on PATH, notes each start and holds it until the sheet lets it go. The process
--- list is asked too, as a task manager would: one process while the search runs, no rg left after it, whoever
--- started it (an rg started by its full path goes past the stand-in).
+-- list below this editor is asked too, as a task manager would: one process while the search runs, no rg left after
+-- it (an rg started by its full path goes past the stand-in; a first step proves that such a one is found).
 -- filetree.nvim, telescope.nvim and plenary.nvim are no dependency: a reported skip where one is missing (CI), so no
 -- `feature`. `tree_action_spec.lua` checks the action without a tree.
 return {
@@ -19,8 +19,8 @@ return {
       reason = "filetree.nvim, telescope.nvim or plenary.nvim is not there",
     },
     {
-      lua = [[vim.fn.has("win32") == 0 and vim.fn.executable("rg") == 1]],
-      reason = "the rg that waits is a shell script (or ripgrep is not installed)",
+      lua = [[vim.fn.has("win32") == 0 and vim.fn.executable("rg") == 1 and vim.fn.executable("ps") == 1]],
+      reason = "the rg that waits is a shell script (or ripgrep or ps is not installed)",
     },
   },
   steps = {
@@ -44,6 +44,7 @@ return {
 
       -- the rg that notes its start and waits while the file `hold` is there (not longer than this editor lives)
       local bin = vim.fs.normalize(vim.fn.tempname()) .. "-bin"
+      _G.real_rg = vim.fn.exepath("rg")
       vim.fn.mkdir(bin, "p")
       _G.hold, _G.log = bin .. "/hold", bin .. "/log"
       vim.fn.writefile({}, _G.log)
@@ -51,27 +52,30 @@ return {
         "#!/bin/sh",
         ('echo "$$ $*" >> "%s"'):format(_G.log),
         ('while [ -e "%s" ] && kill -0 %d 2>/dev/null; do sleep 0.05; done'):format(_G.hold, vim.fn.getpid()),
-        ('exec "%s" "$@"'):format(vim.fn.exepath("rg")),
+        ('exec "%s" "$@"'):format(_G.real_rg),
       }, bin .. "/rg")
       vim.fn.setfperm(bin .. "/rg", "rwx------")
       vim.env.PATH = bin .. ":" .. vim.env.PATH
       _G.starts = function() return vim.fn.readfile(_G.log) end
       -- the processes below this editor that are an rg, or the one of the stand-in, whose pid is in its log
       _G.rgs = function()
-        local first = _G.starts()[1]
-        local held = first and tonumber(first:match("^%d+"))
+        local held = {}
+        for _, line in ipairs(_G.starts()) do
+          held[tonumber(line:match("^%d+"))] = true
+        end
         local found = {}
         local function walk(pid)
           for _, child in ipairs(vim.api.nvim_get_proc_children(pid)) do
             local proc = vim.api.nvim_get_proc(child)
-            if proc and (child == held or vim.fs.basename(proc.name) == "rg") then
+            if proc and (held[child] or vim.fs.basename(proc.name) == "rg") then
               found[#found + 1] = child
             end
-            walk(child)
+            -- the sleeps of the waiting stand-in bear its name for a moment
+            if not held[child] then walk(child) end
           end
         end
         walk(vim.fn.getpid())
-        return found, held
+        return found
       end
 
       require("replacer").setup({ engine = "telescope", deps_popup = false, tree = { key = "gR" } })
@@ -104,6 +108,12 @@ return {
       note = "the tree shows the folder src, the cursor is on it",
     },
 
+    -- the process list finds an rg by its name, the stand-in aside
+    { lua = [[_G.probe = vim.system({ _G.real_rg, "x", "-" }, { stdin = true })]] },
+    { wait = "#(_G.rgs()) == 1", note = "an rg started by its full path is found" },
+    { lua = "_G.probe:kill(9)" },
+    { wait = "#(_G.rgs()) == 0" },
+
     -- the folder, on the key
     { lua = [[vim.fn.writefile({}, _G.hold)]], note = "the next rg waits" },
     { input = "gR" },
@@ -127,8 +137,8 @@ return {
     },
     {
       expect = [[(function()
-        local found, held = _G.rgs()
-        return #found == 1 and found[1] == held
+        local found = _G.rgs()
+        return #found == 1 and found[1] == tonumber(_G.starts()[1]:match("^%d+"))
       end)()]],
       note = "the process list: this one rg, no other",
     },
