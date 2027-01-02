@@ -368,7 +368,10 @@ local function prune(limit)
   end
   if removed > 1 then -- one for one is what the limit is for
     notify.info(
-      ("%d old checkpoints deleted, the limit is %d (checkpoint_max_entries)"):format(removed, limit)
+      ("%d old checkpoints deleted, the limit is %d (checkpoint_max_entries)"):format(
+        removed,
+        limit
+      )
     )
   end
   if failed and not failure_said then
