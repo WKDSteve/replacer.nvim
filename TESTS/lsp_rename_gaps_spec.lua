@@ -571,8 +571,8 @@ do -- the client of Neovim: the server hears that the file has another name
     handler(nil, answer(p, move(p.b, p.other)))
     return true
   end
-  client.supports_method = function()
-    return true
+  client.supports_method = function(_, method)
+    return method == "textDocument/rename" -- for anything else Neovim would ask it on its own
   end
   vim.lsp.get_clients = function()
     return { client }
