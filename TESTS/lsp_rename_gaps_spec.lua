@@ -583,7 +583,54 @@ do -- a file beside the renamed ones, open in a window, is left as it is but for
   rename(q, answer(q, move(vim.fs.dirname(q.a), vim.fs.dirname(q.a) .. "-new")))
   vim.api.nvim_del_autocmd(id)
   check("an open neighbour somebody else writes: they are not called", taken == 0, taken)
+
+  -- a pattern as Neovim reads it: in any case where files have none
+  local r = project()
+  local root, ignorecase = vim.fs.dirname(r.a), vim.o.fileignorecase
+  add_line(r.other, "typing")
+  vim.o.fileignorecase = true
+  taken = 0
+  id = vim.api.nvim_create_autocmd("BufWriteCmd", {
+    pattern = "OTHER.TXT",
+    callback = function()
+      taken = taken + 1
+    end,
+  })
+  rename(r, answer(r, move(root, root .. "-new")))
+  vim.api.nvim_del_autocmd(id)
+  vim.o.fileignorecase = ignorecase
+  check(
+    "an open neighbour somebody else writes, in another case: they are not called",
+    taken == 0,
+    taken
+  )
   vim.cmd("enew!")
+end
+do -- what another program had written before the rename is not forgotten
+  for _, typed in ipairs({ true, false }) do
+    local p = project()
+    local folder = vim.fs.dirname(p.a)
+    write(p.other, "precious\n")
+    local bufnr = load(p.other)
+    vim.bo[bufnr].autoread = false
+    if typed then
+      add_line(p.other, "typing")
+    end
+    write(p.other, "written by another program\n")
+    rename(p, answer(p, move(folder, folder .. "-new")))
+    local ok, err = pcall(vim.api.nvim_buf_call, bufnr, function()
+      vim.cmd("silent write")
+    end)
+    check(
+      (typed and "a changed" or "an unchanged")
+        .. " neighbour with a file changed before: `:write` refuses, and it is said",
+      not ok
+        and tostring(err):find("E13", 1, true) ~= nil
+        and read(folder .. "-new/other.txt") == "written by another program\n"
+        and heard("other.txt", "another program"),
+      { ok, err, read(folder .. "-new/other.txt"), said }
+    )
+  end
 end
 do -- where no autocommand runs, the unsaved text beside the renamed files is not written either
   for _, how in ipairs({ "eventignore", "in an autocommand" }) do
