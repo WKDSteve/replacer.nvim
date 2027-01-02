@@ -93,7 +93,7 @@ local function serve(lines)
   end
 end
 
----@param opts? { lsp?: boolean, new?: string, quiet?: boolean, messages?: table<string, string> }
+---@param opts? { lsp?: boolean, new?: string, quiet?: boolean, messages?: table<string, string>, before_apply?: fun(ctx: table): boolean }
 local function run(items, opts)
   opts = opts or {}
   local cfg = config.resolve({
@@ -103,6 +103,7 @@ local function run(items, opts)
     write_changes = true,
     quiet = opts.quiet,
     messages = opts.messages,
+    hooks = { before_apply = opts.before_apply },
   })
   said = {}
   local ended = 0
@@ -195,6 +196,40 @@ do
   check(
     "quiet does not hide it, and its text can be set",
     #found == 1 and found[1].msg:find("2 as plain text!", 1, true),
+    said
+  )
+end
+
+do -- an answer that is no edit, for matches a hook then keeps out: they do not hide the ones that were replaced
+  local refused, items = file_with_two()
+  local path, others = file_with_two()
+  vim.list_extend(items, others)
+  vim.lsp.get_clients = function(filter)
+    local name = vim.api.nvim_buf_get_name(filter.bufnr):gsub("\\", "/")
+    return vim.fs.basename(name) == vim.fs.basename(refused)
+        and {
+          {
+            offset_encoding = "utf-16",
+            supports_method = function()
+              return true
+            end,
+            request = function(_, _, _, handler)
+              handler(nil, "no edit")
+              return true
+            end,
+          },
+        }
+      or {}
+  end
+  run(items, {
+    before_apply = function(ctx)
+      return vim.fs.basename(ctx.path) ~= vim.fs.basename(refused)
+    end,
+  })
+  local found = as_text()
+  check(
+    "unreadable answers that were not replaced do not hide the others",
+    lines_of(path) == "bar = 1|bar = 2" and #found == 1 and found[1].msg:find("2 spot(s)", 1, true),
     said
   )
 end

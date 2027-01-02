@@ -72,7 +72,7 @@ end
 ---@class RP_DispatchTally
 ---@field files integer # Files written by every apply of this run so far.
 ---@field spots integer # Spots written by every apply of this run so far.
----@field as_text integer # Of those, the ones `--lsp` replaced as text without having said so yet.
+---@field as_text integer # Of those, those `--lsp` replaced as text, until that is said.
 
 --- Whether the run of `request` only reports and leaves the searched files alone
 --- (--dry, --export, --to-quickfix, --to-loclist).
@@ -151,10 +151,9 @@ local function make_applier(request, cfg, single_file, tally, finish, gate)
   return function(chosen, replacement, write_changes, on_result)
     local final_files, final_spots = 0, 0
     local lsp_count, lsp_files = 0, 0
-    local unreadable = 0 -- replaced as text, too, and said with the reason
     local function settled(written, spots)
       if cfg.lsp then
-        tally.as_text = tally.as_text + math.max(0, spots - unreadable)
+        tally.as_text = tally.as_text + spots
       end
       local files = written + lsp_files
       spots = spots + lsp_count
@@ -206,7 +205,7 @@ local function make_applier(request, cfg, single_file, tally, finish, gate)
     -- the normal plain-text apply. What the server's edit may have
     -- changed already is left alone and named: a text replace over it could
     -- rename it a second time. The same after a failure in here.
-    local run = {
+    require("replacer.lsp_write").rename({
       cfg = cfg,
       chosen = chosen,
       new_text = replacement,
@@ -216,8 +215,7 @@ local function make_applier(request, cfg, single_file, tally, finish, gate)
       save = function()
         save(chosen)
       end,
-    }
-    require("replacer.lsp_write").rename(run, function(renamed, fallback, held)
+    }, function(renamed, fallback, held)
       if not renamed then
         local messages = require("replacer.messages")
         messages.info(cfg, messages.fmt(cfg, "cancelled"))
@@ -227,7 +225,7 @@ local function make_applier(request, cfg, single_file, tally, finish, gate)
         return
       end
       warn_held(held, cfg)
-      lsp_count, unreadable = #renamed, run.unreadable or 0
+      lsp_count = #renamed
       require("replacer.checkpoint").same_run(chosen, fallback)
       -- the plain-text apply counts the files of the fallback; add those only the server changed
       local counted = {}
