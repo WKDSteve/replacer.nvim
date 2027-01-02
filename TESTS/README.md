@@ -75,6 +75,8 @@ See `.github/workflows/ci.yml` for the CI call.
 - `lsp_rename_ask_spec.lua` — the one question before a rename that would do
   more or less than was asked for, what a "no" leaves as it was, what happens
   where nobody can be asked, and the checkpoint of the run.
+- `lsp_as_text_spec.lua` — how many matches `--lsp` replaced as text is said once per
+  run, and not at all when a server renamed them or `--lsp` was not given.
 - `checkpoint_limit_spec.lua` — which checkpoints are deleted beyond
   `checkpoint_max_entries` and, above all, what is not: the new one, the one of
   the running apply, young ones, links, and whatever replacer did not make.

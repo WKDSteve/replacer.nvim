@@ -137,8 +137,9 @@ When both hold, `--lsp` gets you a real workspace-wide symbol rename —
 correctly scoped to the *symbol*, not the literal text, so it won't touch an
 unrelated string or comment that happens to contain the same characters.
 Every non-qualifying match (multi-word, punctuation, no LSP client, request
-failure/timeout) **silently falls back** to the plain text edit for that one
-match — `--lsp` never partially fails a run, it just downgrades per-match.
+failure/timeout) **falls back** to the plain text edit for that one
+match — `--lsp` never partially fails a run, it just downgrades per-match, and
+a warning at the end says how many matches that were.
 A match the server's edit may have changed already (its answer names no file
 the match can be found in, or the edit failed on the way) is not replaced as
 text, since that could rename it twice: a warning counts these and names the

@@ -550,8 +550,8 @@ for name, result in pairs({
   local p = project()
   rename(p, result)
   check(
-    "without an edit, " .. name .. ": replaced as text without a word",
-    read(p.a) == "bar = 1\n" and not heard("--lsp"),
+    "without an edit, " .. name .. ": replaced as text, and that is said",
+    read(p.a) == "bar = 1\n" and heard("--lsp: 1 spot(s)", "as plain text") and not heard("read"),
     said
   )
 end

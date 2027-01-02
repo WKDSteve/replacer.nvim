@@ -31,6 +31,7 @@ M.DEFAULTS = {
   lsp_failed = "--lsp: the rename failed: %s",
   lsp_operated = "--lsp: the server also created, renamed or deleted %d file(s), :ReplaceUndo may not take that back: %s",
   lsp_unreadable = "--lsp: the server's answer cannot be read, %d spot(s) replaced as text and nothing else renamed: %s",
+  lsp_as_text = "--lsp: %d spot(s) replaced as plain text, no language server renamed them",
   lsp_ask = "Go on with the rename of the language server?\n\n%s",
   lsp_ask_left_out = "%d left out: %s",
   lsp_ask_unsaved = "%d with unsaved changes of yours, written along: %s",

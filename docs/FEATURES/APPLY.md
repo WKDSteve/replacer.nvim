@@ -88,7 +88,9 @@ is only part of a longer name (`foo` in `foobar`) is a plain text edit, too.
 Nothing is ever renamed twice: a match the server's edit may have changed
 already is left alone and reported (`lsp_held`). An answer that is no edit at
 all is reported, too (`lsp_unreadable`): only the matches are replaced then, as
-text. No answer or an empty one falls back silently.
+text. How many matches were replaced as text because no server renamed them is
+said once, at the end of the run (`lsp_as_text`): a text edit may also hit a
+string, a comment or another symbol of that name.
 
 The server may rename in files the search did not find. All of its files are
 treated like those of a text replace:
