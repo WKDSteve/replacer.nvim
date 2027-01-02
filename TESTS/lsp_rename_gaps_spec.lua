@@ -70,6 +70,13 @@ local function write(path, text)
   fh:write(text)
   fh:close()
 end
+---Another program writes the file. Its time is set: written at once after it was loaded, a file often keeps the time it
+---had, and Neovim sees no change.
+local function write_elsewhere(path, text)
+  write(path, text)
+  local later = os.time() + 10
+  assert(vim.uv.fs_utime(path, later, later))
+end
 ---@return integer bufnr
 local function load(path)
   local bufnr = vim.fn.bufadd(path)
@@ -616,7 +623,7 @@ do -- what another program had written before the rename is not forgotten
     if typed then
       add_line(p.other, "typing")
     end
-    write(p.other, "written by another program\n")
+    write_elsewhere(p.other, "written by another program\n")
     rename(p, answer(p, move(folder, folder .. "-new")))
     local ok, err = pcall(vim.api.nvim_buf_call, bufnr, function()
       vim.cmd("silent write")
@@ -693,7 +700,7 @@ do -- what another program writes in the meantime is noticed: no write by force,
   local q = project()
   rename(q, answer(q, move(q.b, q.other)), { keep = true })
   local _, bufnr = buffer_text(q.other)
-  write(q.other, "written by another program\n")
+  write_elsewhere(q.other, "written by another program\n")
   local id = vim.api.nvim_create_autocmd("FileChangedShell", {
     buffer = bufnr,
     callback = function()
