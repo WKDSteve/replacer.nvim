@@ -278,8 +278,9 @@ end
 ---@param path string
 ---@param bufnr integer
 ---@param cfg RP_Config|nil
+---@param renamed boolean|nil  # the buffer has got the name of its file anew, which `:write` alone refuses to write over
 ---@return RP_Error|nil err
-function M.write_buffer(path, bufnr, cfg)
+function M.write_buffer(path, bufnr, cfg, renamed)
   require("replacer.hooks").run("before_write", { path = path, bufnr = bufnr }, cfg)
   -- 'fixendofline' would add a final newline the file never had, as a change of its own
   local fix_eol = vim.bo[bufnr].fixendofline
@@ -288,7 +289,7 @@ function M.write_buffer(path, bufnr, cfg)
   end
   local ok_write = pcall(function()
     vim.api.nvim_buf_call(bufnr, function()
-      vim.cmd("silent noautocmd write")
+      vim.cmd("silent noautocmd write" .. (renamed and "!" or ""))
     end)
   end)
   if vim.api.nvim_buf_is_valid(bufnr) then
