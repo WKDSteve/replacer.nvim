@@ -270,7 +270,7 @@ local function write(run, files, broken, operated)
       elseif broken or file.stuck or not run.write_changes then
         unsaved[#unsaved + 1] = shown
       else
-        local err = apply.write_buffer(path, file.bufnr, cfg, file.now ~= nil)
+        local err = apply.write_buffer(path, file.bufnr, cfg)
         if err then
           notify.error(require("replacer.error").format(err))
           unsaved[#unsaved + 1] = shown
