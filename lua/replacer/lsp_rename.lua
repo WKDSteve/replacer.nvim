@@ -667,10 +667,16 @@ local function own_file(bufnr)
   end
   local id =
     vim.api.nvim_create_autocmd("BufWriteCmd", { buffer = bufnr, callback = function() end })
-  local readonly = vim.bo[bufnr].readonly
+  local ignored, readonly = vim.o.eventignore, vim.bo[bufnr].readonly
+  vim.o.eventignore = "all"
+  vim.bo[bufnr].buftype = "acwrite" -- never to the disk, also where the command is not run (in an autocommand)
+  vim.o.eventignore = ""
   pcall(vim.api.nvim_buf_call, bufnr, function()
     vim.cmd("silent! write!")
   end)
+  vim.o.eventignore = "all"
+  vim.bo[bufnr].buftype = ""
+  vim.o.eventignore = ignored
   vim.bo[bufnr].readonly = readonly
   pcall(vim.api.nvim_del_autocmd, id)
 end

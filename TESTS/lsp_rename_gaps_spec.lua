@@ -585,6 +585,35 @@ do -- a file beside the renamed ones, open in a window, is left as it is but for
   check("an open neighbour somebody else writes: they are not called", taken == 0, taken)
   vim.cmd("enew!")
 end
+do -- where no autocommand runs, the unsaved text beside the renamed files is not written either
+  for _, how in ipairs({ "eventignore", "in an autocommand" }) do
+    local p = project()
+    local folder = vim.fs.dirname(p.a)
+    write(p.other, "precious\n")
+    add_line(p.other, "typing")
+    local function run()
+      rename(p, answer(p, move(folder, folder .. "-new")))
+    end
+    if how == "eventignore" then
+      vim.o.eventignore = "all"
+      run()
+      check("eventignore is as it was", vim.o.eventignore == "all", vim.o.eventignore)
+      vim.o.eventignore = ""
+    else
+      vim.api.nvim_create_autocmd("User", { pattern = "ReplacerSpec", once = true, callback = run })
+      vim.cmd("doautocmd User ReplacerSpec")
+    end
+    local text, bufnr = buffer_text(folder .. "-new/other.txt")
+    check(
+      how .. ": unsaved changes in a renamed folder stay unsaved",
+      read(folder .. "-new/other.txt") == "precious\n"
+        and text == "typing|precious"
+        and vim.bo[bufnr].modified
+        and vim.bo[bufnr].buftype == "",
+      { read(folder .. "-new/other.txt"), text, said }
+    )
+  end
+end
 do -- what another program writes in the meantime is noticed: no write by force, and the time of the file is known
   local p = project()
   local commands, reason = {}, nil
