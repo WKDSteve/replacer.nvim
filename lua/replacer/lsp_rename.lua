@@ -663,6 +663,28 @@ local function written_by_others(bufnr, name)
 end
 
 ---@internal
+--- Whether `:write` refuses the buffer already (E13): an earlier rename left that so, or the buffer was never read from
+--- this file, or not in full. `changed_outside` hears nothing about such a buffer, and `own_file` would lift the refusal.
+--- Only `:file` tells.
+---@param bufnr integer
+---@return boolean
+local function already_refused(bufnr)
+  if not (vim.uv or vim.loop).fs_stat(vim.api.nvim_buf_get_name(bufnr)) then
+    return false -- there is nothing to write over
+  end
+  local told = vim.api.nvim_buf_call(bufnr, function()
+    return vim.api.nvim_exec2("file!", { output = true }).output
+  end)
+  told = told:match('.*"(.*)$') or told -- the name in front may hold anything
+  for _, flag in ipairs({ "[Not edited]", "[New]", "[Read errors]" }) do
+    if told:find(flag, 1, true) or told:find(vim.fn.gettext(flag), 1, true) then
+      return true
+    end
+  end
+  return false
+end
+
+---@internal
 --- Whether another program has changed the file since the buffer read it. Asked before the file is renamed: `own_file`
 --- makes Neovim forget it. An unchanged buffer with 'autoread' is read again instead, as it would be anyway.
 ---@param bufnr integer
@@ -715,9 +737,9 @@ end
 --- Give the loaded buffer `bufnr` the name `new`. Its text stays as it is: changes that are not written are still not.
 ---@param bufnr integer
 ---@param new string
----@param foreign boolean  # its file has changes of another program: `:write` shall go on refusing
+---@param refuse boolean  # `:write` shall go on refusing: it would write over what the buffer does not know
 ---@return boolean
-local function name_buffer(bufnr, new, foreign)
+local function name_buffer(bufnr, new, refuse)
   local old = vim.api.nvim_buf_get_name(bufnr)
   local known = {}
   for _, other in ipairs(vim.api.nvim_list_bufs()) do
@@ -740,7 +762,7 @@ local function name_buffer(bufnr, new, foreign)
     }, {})
   end)
   local ok = vim.api.nvim_buf_get_name(bufnr) ~= old -- also when an autocommand of somebody raised after that
-  if ok and not foreign then
+  if ok and not refuse then
     own_file(bufnr)
   end
   for _, id in ipairs(clients) do
@@ -823,7 +845,8 @@ local function rename_files(operation, moved)
   end
 
   for _, move in ipairs(moves) do
-    move.foreign = changed_outside(move.bufnr)
+    move.refused = already_refused(move.bufnr)
+    move.foreign = not move.refused and changed_outside(move.bufnr)
   end
 
   vim.fn.mkdir(vim.fs.dirname(new), "p")
@@ -839,11 +862,13 @@ local function rename_files(operation, moved)
     pcall(vim.api.nvim_buf_delete, bufnr, {})
   end
   for _, move in ipairs(moves) do
-    moved[move.bufnr] = name_buffer(move.bufnr, move.new, move.foreign) and move.new or false
-    if move.foreign then
+    local refuse = move.foreign or move.refused
+    moved[move.bufnr] = name_buffer(move.bufnr, move.new, refuse) and move.new or false
+    if refuse then
       notify.warn(
         move.new
-          .. " was changed by another program, :write refuses it: :edit! reads it, :write! writes over it"
+          .. (move.foreign and " was changed by another program, :write refuses it" or " is still refused by :write")
+          .. ": :edit! reads it, :write! writes over it"
       )
     end
   end

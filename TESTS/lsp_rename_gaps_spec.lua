@@ -639,6 +639,59 @@ do -- what another program had written before the rename is not forgotten
     )
   end
 end
+do -- nor by a second rename, in the same answer or in a later one: Neovim itself does not tell the change any longer
+  for _, typed in ipairs({ true, false }) do
+    for _, later in ipairs({ false, true }) do
+      local p = project()
+      local folder = vim.fs.dirname(p.a)
+      write(p.other, "precious\n")
+      local bufnr = load(p.other)
+      vim.bo[bufnr].autoread = false
+      if typed then
+        add_line(p.other, "typing")
+      end
+      write_elsewhere(p.other, "written by another program\n")
+      local second = move(folder .. "-2", folder .. "-3")
+      if later then
+        rename(p, answer(p, move(folder, folder .. "-2")))
+        local q = { a = folder .. "-2/a.txt", b = folder .. "-2/b.txt" }
+        for path, text in pairs({ [q.a] = "foo = 1", [q.b] = "use foo" }) do
+          vim.api.nvim_buf_set_lines(load(path), 0, -1, false, { text })
+          vim.api.nvim_buf_call(load(path), function()
+            vim.cmd("silent write")
+          end)
+        end
+        rename(q, answer(q, second))
+      else
+        rename(p, answer(p, move(folder, folder .. "-2"), second))
+      end
+      local ok, err = pcall(vim.api.nvim_buf_call, bufnr, function()
+        vim.cmd("silent write")
+      end)
+      check(
+        ("%s neighbour with a file changed before, renamed twice %s: `:write` refuses, and it is said"):format(
+          typed and "a changed" or "an unchanged",
+          later and "one after another" or "in one answer"
+        ),
+        not ok
+          and tostring(err):find("E13", 1, true) ~= nil
+          and read(folder .. "-3/other.txt") == "written by another program\n"
+          and heard("-3/other.txt", "refuse"),
+        { ok, err, read(folder .. "-3/other.txt"), said }
+      )
+    end
+  end
+  -- a file nobody has written yet has nothing that could be lost
+  local p = project()
+  local folder = vim.fs.dirname(p.a)
+  add_line(p.other, "a new file")
+  rename(p, answer(p, move(folder, folder .. "-new")))
+  check(
+    "a neighbour without a file: nothing is said of `:write`",
+    not heard("other.txt", "refuse"),
+    said
+  )
+end
 do -- where no autocommand runs, the unsaved text beside the renamed files is not written either
   for _, how in ipairs({ "eventignore", "in an autocommand" }) do
     local p = project()
