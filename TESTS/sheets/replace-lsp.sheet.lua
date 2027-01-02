@@ -103,7 +103,10 @@ return {
     },
     { expect = [[_G.asked == 1]], note = "the server was asked" },
     { wait = [[_G.noted("1 spot(s) in 1 file(s)")]], note = "the result" },
-    { expect = [[not _G.noted("as plain text")]], note = "the server renamed it, nothing was replaced as text" },
+    {
+      expect = [[not _G.noted("as plain text")]],
+      note = "the server renamed it, nothing was replaced as text",
+    },
 
     {
       lua = [[vim.cmd("silent wall")
