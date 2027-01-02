@@ -18,6 +18,8 @@ local M = {}
 ---@field confirm boolean|nil # the server wants the user to be asked about an edit in it
 ---@field operations RP_LspOperation[]|nil # those of the server that rename, delete or empty it
 ---@field operated boolean|nil # one of them is done
+---@field now string|nil     # its path by now, when the server renamed it
+---@field stuck boolean|nil  # renamed, but its buffer still has the old name: writing it would bring the old file back
 ---@field fits fun(): boolean # loads it; false: it does not hold the text the edit was made for
 
 --- What is shown of a file, or of a file operation (`kind`).
@@ -43,7 +45,6 @@ local M = {}
 ---@field may_ask boolean          # false: confirmations are switched off, or there is nobody to answer
 ---@field gate RP_ApplyGate
 ---@field save fun()               # makes the checkpoint; called right before the first change
----@field unreadable integer|nil   # set by `M.rename`: the matches whose answer was no edit, which has been said
 
 ---@internal
 --- The files as they are shown to the user: the first `most` (five), relative to the current folder.
@@ -259,20 +260,24 @@ local function write(run, files, broken, operated)
     end
     if vim.api.nvim_buf_is_valid(file.bufnr) and vim.bo[file.bufnr].modified then
       checkpoint.touched(file.path, chosen)
-      if not broken then
-        hooks.run("after_apply", { path = file.path, spots = file.spots, skipped = 0 }, cfg)
+      local path = file.now or file.path
+      local shown = { path = path }
+      if not broken and file.spots > 0 then
+        hooks.run("after_apply", { path = path, spots = file.spots, skipped = 0 }, cfg)
       end
-      if broken or not run.write_changes then
-        unsaved[#unsaved + 1] = file
+      if file.spots == 0 then -- luacheck: ignore 542
+        -- only renamed: what is not written in it are changes of the user
+      elseif broken or file.stuck or not run.write_changes then
+        unsaved[#unsaved + 1] = shown
       else
-        local err = apply.write_buffer(file.path, file.bufnr, cfg)
+        local err = apply.write_buffer(path, file.bufnr, cfg, file.now ~= nil)
         if err then
           notify.error(require("replacer.error").format(err))
-          unsaved[#unsaved + 1] = file
+          unsaved[#unsaved + 1] = shown
         else
           checkpoint.wrote(file.path, chosen)
           if #file.matches == 0 then
-            beyond[#beyond + 1] = file
+            beyond[#beyond + 1] = shown
           end
         end
       end
@@ -305,7 +310,6 @@ local function carry_out(run, job, r, asked)
     end, r.kept)
   end
   warn(run.cfg, "lsp_unreadable", job.unreadable)
-  run.unreadable = #job.unreadable
   warn(run.cfg, "lsp_left_out", r.left_out)
   if not is_idle(run, job, r) then
     run.save()

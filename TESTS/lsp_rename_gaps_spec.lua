@@ -114,7 +114,7 @@ local function operation(kind, path, options)
 end
 
 ---`:Replace! foo <new> --lsp` with a server that takes a moment.
----@param opts? { new?: string, hooks?: table, meanwhile?: fun(), both?: boolean }
+---@param opts? { new?: string, hooks?: table, meanwhile?: fun(), both?: boolean, more?: table[], keep?: boolean }
 ---@return integer spots
 local function rename(p, result, opts)
   opts = opts or {}
@@ -148,7 +148,7 @@ local function rename(p, result, opts)
     confirm_all = false,
     confirm_wide_scope = false,
     checkpoint = true,
-    write_changes = true,
+    write_changes = not opts.keep,
     hooks = opts.hooks,
   })
   local new = opts.new or "bar"
@@ -156,6 +156,7 @@ local function rename(p, result, opts)
   if opts.both then
     items[2] = { id = 1, path = p.b, lnum = 1, col0 = 4, old = "foo", line = "use foo" }
   end
+  vim.list_extend(items, opts.more or {})
   said = {}
   local spots
   dispatch.dispatch({ old = "foo", new = new, all = true }, cfg, false, items, function(_, _, n)
@@ -373,6 +374,233 @@ do -- the file of the match, in a folder that is renamed; a neighbour with a lon
   check(
     "a renamed folder: a buffer beside it keeps its name",
     vim.fs.basename(vim.fs.dirname(vim.api.nvim_buf_get_name(kept))) == vim.fs.basename(near)
+  )
+end
+
+-- a file is renamed without touching what nobody asked to change
+---@param options? table
+local function move(from, to, options)
+  return {
+    kind = "rename",
+    oldUri = lsp_uri.from_fname(from),
+    newUri = lsp_uri.from_fname(to),
+    options = options,
+  }
+end
+---The text of the loaded buffer with this name, nil when there is none.
+local function buffer_text(path)
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    local name = vim.api.nvim_buf_get_name(bufnr):gsub("\\", "/")
+    if vim.api.nvim_buf_is_loaded(bufnr) and vim.fs.basename(name) == vim.fs.basename(path) then
+      if vim.fs.basename(vim.fs.dirname(name)) == vim.fs.basename(vim.fs.dirname(path)) then
+        return table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false), "|"), bufnr
+      end
+    end
+  end
+end
+
+do
+  local p = project()
+  vim.env.ZZUSER, vim.env.zzuser = "other", "other"
+  write(p.other, "precious\n")
+  local new = vim.fs.dirname(p.b) .. "/$zzuser.txt"
+  rename(p, answer(p, move(p.b, new)))
+  check(
+    "a new name with a $: no variable in it, the file it would name is left alone",
+    read(new) == "use bar\n" and read(p.other) == "precious\n",
+    { read(new), read(p.other) }
+  )
+end
+do
+  local p = project()
+  local new = vim.fs.dirname(p.b) .. "/we ird [x] 100% #1.txt"
+  rename(p, answer(p, move(p.b, new)))
+  check("a new name with odd characters", read(new) == "use bar\n" and read(p.b) == nil, read(new))
+end
+do
+  local p = project()
+  local folder = vim.fs.dirname(p.a)
+  write(p.other, "precious\n")
+  add_line(p.other, "typing")
+  rename(p, answer(p, move(folder, folder .. "-new")))
+  local text, bufnr = buffer_text(folder .. "-new/other.txt")
+  check(
+    "a renamed folder: unsaved changes of the user in it stay unsaved",
+    read(folder .. "-new/other.txt") == "precious\n"
+      and text == "typing|precious"
+      and vim.bo[bufnr].modified,
+    { read(folder .. "-new/other.txt"), text }
+  )
+end
+do
+  local p = project()
+  rename(p, answer(p, move(p.b, p.other)), { keep = true })
+  check(
+    "a renamed file without write_changes: not written",
+    read(p.other) == "use foo\n" and read(p.b) == nil and buffer_text(p.other) == "use bar",
+    { read(p.other), read(p.b), buffer_text(p.other) }
+  )
+  check("a renamed file without write_changes: said", heard("not written", "other.txt"), said)
+end
+do
+  local p = project()
+  local applied, formatted = {}, false
+  local id = vim.api.nvim_create_autocmd("BufWritePre", {
+    callback = function()
+      formatted = true
+    end,
+  })
+  write(p.b, "use foo\r\nx")
+  rename(p, answer(p, move(p.b, p.other)), {
+    hooks = {
+      after_apply = function(ctx)
+        applied[#applied + 1] = vim.fs.basename(ctx.path)
+      end,
+    },
+  })
+  vim.api.nvim_del_autocmd(id)
+  check("a renamed file is written as any other: no autocommand of the user", not formatted)
+  check(
+    "a renamed file is written as any other: no newline added",
+    read(p.other) == "use bar\r\nx",
+    read(p.other)
+  )
+  check(
+    "a renamed file is written as any other: the hook hears its new name",
+    vim.deep_equal(applied, { "a.txt", "other.txt" }),
+    applied
+  )
+end
+do
+  local p = project()
+  add_line(p.other, "my new text")
+  rename(p, answer(p, move(p.b, p.other)))
+  check(
+    "the new name is an open buffer without a file: not renamed, and said",
+    read(p.b) == "use bar\n"
+      and read(p.other) == nil
+      and (buffer_text(p.other) or ""):find("my new text", 1, true) ~= nil
+      and heard("other.txt", "not renamed"),
+    { read(p.b), read(p.other), said }
+  )
+end
+do
+  local p = project()
+  local folder = vim.fs.dirname(p.a)
+  rename(p, answer(p, move(p.b, p.other), move(folder, folder .. "-new")))
+  check(
+    "a file is renamed, then its folder",
+    read(folder .. "-new/other.txt") == "use bar\n" and read(folder .. "-new/a.txt") == "bar = 1\n",
+    { read(folder .. "-new/other.txt"), said }
+  )
+end
+do
+  local p = project()
+  local folder = vim.fs.dirname(p.a)
+  rename(
+    p,
+    answer(p, move(folder, folder .. "-new"), move(folder .. "-new/b.txt", folder .. "-new/c.txt"))
+  )
+  check(
+    "a folder is renamed, then a file in it",
+    read(folder .. "-new/c.txt") == "use bar\n" and read(folder .. "-new/b.txt") == nil,
+    { read(folder .. "-new/c.txt"), said }
+  )
+end
+do
+  local p = project()
+  local between = vim.fs.dirname(p.a) .. "/t"
+  rename(p, answer(p, move(p.a, between), move(p.b, p.a), move(between, p.b)))
+  check(
+    "two files swap their names, each with its edits",
+    read(p.a) == "use bar\n" and read(p.b) == "bar = 1\n",
+    { read(p.a), read(p.b), said }
+  )
+end
+do
+  local p = project()
+  write(p.a, "foo = 1\n-- foo\n")
+  rename(p, answer(p, move(p.a, p.other)), {
+    more = { { id = 1, path = p.a, lnum = 2, col0 = 3, old = "foo", line = "-- foo" } },
+  })
+  check(
+    "a match the server left in a renamed file is replaced there",
+    read(p.other) == "bar = 1\n-- bar\n" and read(p.a) == nil,
+    { read(p.other), read(p.a), said }
+  )
+end
+do -- the client of Neovim: the server hears that the file has another name
+  local p = project()
+  local told = {}
+  local _, bufnr = nil, load(p.b)
+  local id = vim.lsp.start({
+    name = "names",
+    root_dir = vim.fs.dirname(p.b),
+    cmd = function()
+      return {
+        request = function(method, _, callback)
+          vim.schedule(function()
+            callback(
+              nil,
+              method == "initialize" and { capabilities = { textDocumentSync = 1 } } or {}
+            )
+          end)
+          return true, 1
+        end,
+        notify = function(method, params)
+          if method == "textDocument/didOpen" or method == "textDocument/didClose" then
+            told[#told + 1] = method:match("did%u%l+")
+              .. " "
+              .. vim.fs.basename(params.textDocument.uri)
+          end
+          return true
+        end,
+        is_closing = function()
+          return false
+        end,
+        terminate = function() end,
+      }
+    end,
+  }, { bufnr = bufnr })
+  vim.wait(2000, function()
+    return #told > 0
+  end, 10)
+  local get_clients = vim.lsp.get_clients
+  local client = vim.lsp.get_client_by_id(id)
+  client.request = function(_, _, _, handler)
+    handler(nil, answer(p, move(p.b, p.other)))
+    return true
+  end
+  client.supports_method = function()
+    return true
+  end
+  vim.lsp.get_clients = function()
+    return { client }
+  end
+  local cfg = config.resolve({
+    lsp = true,
+    confirm_all = false,
+    confirm_wide_scope = false,
+    write_changes = true,
+  })
+  local items = { { id = 0, path = p.a, lnum = 1, col0 = 0, old = "foo", line = "foo = 1" } }
+  local ended = false
+  dispatch.dispatch({ old = "foo", new = "bar", all = true }, cfg, false, items, function()
+    ended = true
+  end)
+  vim.wait(3000, function()
+    return ended
+  end, 10)
+  vim.lsp.get_clients = get_clients
+  check(
+    "the server hears of the new name",
+    vim.list_contains(told, "didClose b.txt") and told[#told] == "didOpen other.txt",
+    told
+  )
+  check(
+    "the server hears of the new name: the text is written",
+    read(p.other) == "use bar\n",
+    read(p.other)
   )
 end
 
