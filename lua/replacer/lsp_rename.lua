@@ -4,8 +4,9 @@
 --- supports rename, offer an LSP-driven rename (a proper workspace-wide
 --- symbol rename) instead of a plain text edit for that one match --
 --- falling back to plain text replace otherwise (ineligible text shape, no
---- client, or the request failed/timed out). Never a hard requirement:
---- every fallback path is silent and safe.
+--- client, or the request failed/timed out). Never a hard requirement: no
+--- fallback stops the run. How many matches were replaced as text is said
+--- once at its end (`replacer.dispatch`), a text replace may hit other things.
 ---
 --- Position-based (uses the match's own lnum/col0 via textDocument/rename
 --- directly), not cursor-based (unlike vim.lsp.buf.rename()) -- so this

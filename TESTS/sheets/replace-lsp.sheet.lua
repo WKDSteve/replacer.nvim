@@ -1,8 +1,8 @@
 -- `:Replace --lsp` with a language server and without one, on this checkout. The server is a small one inside the
 -- editor (`cmd` as a function): Neovim's own client talks to it, it answers `textDocument/rename` with an edit for
 -- every whole word of the project. With it the rename reaches a file the scope does not name; without it the matches of
--- the scope are replaced as text and the run says how many. That it was the fallback is not said: by design no fallback
--- of --lsp speaks up (lua/replacer/lsp_rename.lua). The real lua_ls is in replace-lsp-user-config.sheet.lua.
+-- the scope are replaced as text, and the run says how many no server renamed. The real lua_ls is in
+-- replace-lsp-user-config.sheet.lua.
 return {
   id = "replacer.replace-lsp",
   feature = "replacer.lsp-rename",
@@ -103,6 +103,7 @@ return {
     },
     { expect = [[_G.asked == 1]], note = "the server was asked" },
     { wait = [[_G.noted("1 spot(s) in 1 file(s)")]], note = "the result" },
+    { expect = [[not _G.noted("as plain text")]], note = "the server renamed it, nothing was replaced as text" },
 
     {
       lua = [[vim.cmd("silent wall")
@@ -125,13 +126,8 @@ return {
       note = "no server was asked",
     },
     {
-      -- not the number of messages: a slow search also reports its progress
-      lua = [[for _, said in ipairs(_G.notes) do
-        for _, word in ipairs({ "lsp", "server", "rename", "fall", "instead" }) do
-          assert(not said:lower():find(word, 1, true), "the run speaks of the fallback: " .. said)
-        end
-      end]],
-      note = "and no message speaks of a server or of a fallback",
+      wait = [[_G.noted("--lsp: 2 spot(s) replaced as plain text, no language server renamed them")]],
+      note = "and it says that no server renamed them",
     },
   },
 }

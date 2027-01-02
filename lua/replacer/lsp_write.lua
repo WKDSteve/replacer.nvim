@@ -43,6 +43,7 @@ local M = {}
 ---@field may_ask boolean          # false: confirmations are switched off, or there is nobody to answer
 ---@field gate RP_ApplyGate
 ---@field save fun()               # makes the checkpoint; called right before the first change
+---@field unreadable integer|nil   # set by `M.rename`: the matches whose answer was no edit, which has been said
 
 ---@internal
 --- The files as they are shown to the user: the first `most` (five), relative to the current folder.
@@ -304,6 +305,7 @@ local function carry_out(run, job, r, asked)
     end, r.kept)
   end
   warn(run.cfg, "lsp_unreadable", job.unreadable)
+  run.unreadable = #job.unreadable
   warn(run.cfg, "lsp_left_out", r.left_out)
   if not is_idle(run, job, r) then
     run.save()
