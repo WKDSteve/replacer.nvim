@@ -529,6 +529,165 @@ do
     { read(p.other), read(p.a), said }
   )
 end
+do -- a file beside the renamed ones, open in a window, is left as it is but for its name
+  local p = project()
+  local folder = vim.fs.dirname(p.a)
+  local lines = {}
+  for i = 1, 30 do
+    lines[i] = "line " .. i
+  end
+  write(p.other, table.concat(lines, "\n") .. "\n")
+  vim.cmd.edit(vim.fn.fnameescape(p.other))
+  local bufnr = vim.api.nvim_get_current_buf()
+  vim.cmd("setlocal foldmethod=manual readonly")
+  vim.cmd("10,20fold")
+  local undo, events, taken = vim.fn.undotree().seq_cur, {}, 0
+  local seen = { "BufUnload", "BufReadPre", "BufReadPost", "BufWritePre", "BufWritePost" }
+  local id = vim.api.nvim_create_autocmd(seen, {
+    callback = function(event)
+      if event.buf == bufnr then
+        events[#events + 1] = event.event
+      end
+    end,
+  })
+  rename(p, answer(p, move(folder, folder .. "-new")))
+  vim.api.nvim_del_autocmd(id)
+  local name = vim.api.nvim_buf_get_name(bufnr):gsub("\\", "/")
+  check("an open neighbour gets the new name", vim.endswith(name, "-new/other.txt"), name)
+  check(
+    "an open neighbour is not read or written: folds, undo and options stay",
+    vim.fn.foldclosed(12) == 10
+      and vim.fn.undotree().seq_cur == undo
+      and vim.bo[bufnr].readonly
+      and #events == 0,
+    { vim.fn.foldclosed(12), vim.fn.undotree().seq_cur, vim.bo[bufnr].readonly, events }
+  )
+  vim.cmd("setlocal noreadonly")
+  vim.api.nvim_buf_set_lines(bufnr, 0, 1, false, { "typed" })
+  local ok, err = pcall(vim.cmd, "silent write")
+  check(
+    "an open neighbour can be written by `:write`",
+    ok and read(folder .. "-new/other.txt"):sub(1, 6) == "typed\n",
+    err
+  )
+
+  -- who writes a file by an autocommand is not asked to
+  local q = project()
+  add_line(q.other, "typing")
+  id = vim.api.nvim_create_autocmd("BufWriteCmd", {
+    pattern = "other.txt",
+    callback = function()
+      taken = taken + 1
+    end,
+  })
+  rename(q, answer(q, move(vim.fs.dirname(q.a), vim.fs.dirname(q.a) .. "-new")))
+  vim.api.nvim_del_autocmd(id)
+  check("an open neighbour somebody else writes: they are not called", taken == 0, taken)
+  vim.cmd("enew!")
+end
+do -- what another program writes in the meantime is noticed: no write by force, and the time of the file is known
+  local p = project()
+  local commands, reason = {}, nil
+  local cmd = vim.cmd
+  rename(p, answer(p, move(p.b, p.other)), {
+    hooks = {
+      before_write = function(ctx)
+        if vim.fs.basename(ctx.path) == "other.txt" then
+          vim.cmd = setmetatable({}, {
+            __index = cmd,
+            __call = function(_, command)
+              commands[#commands + 1] = command
+              return cmd(command)
+            end,
+          })
+        end
+      end,
+      after_write = function()
+        vim.cmd = cmd
+      end,
+    },
+  })
+  vim.cmd = cmd
+  check(
+    "a renamed file is not written by force",
+    #commands == 1 and not commands[1]:find("!", 1, true),
+    commands
+  )
+
+  local q = project()
+  rename(q, answer(q, move(q.b, q.other)), { keep = true })
+  local _, bufnr = buffer_text(q.other)
+  write(q.other, "written by another program\n")
+  local id = vim.api.nvim_create_autocmd("FileChangedShell", {
+    buffer = bufnr,
+    callback = function()
+      reason = vim.v.fcs_reason
+    end,
+  })
+  vim.cmd("silent! checktime " .. bufnr)
+  vim.api.nvim_del_autocmd(id)
+  check("a renamed file: a change by another program is noticed", reason == "conflict", reason)
+end
+do -- a link in the name of a buffer: the rest of its path is that of the file
+  local p = project()
+  local folder = vim.fs.dirname(p.a)
+  vim.fn.mkdir(folder .. "/realdir")
+  write(folder .. "/realdir/x.txt", "text\n")
+  local linked = (vim.uv or vim.loop).fs_symlink(
+    folder .. "/realdir",
+    folder .. "/ln",
+    { junction = true }
+  )
+  local bufnr = load(folder .. "/ln/x.txt")
+  rename(p, answer(p, move(folder, folder .. "-new")))
+  local name = vim.api.nvim_buf_get_name(bufnr):gsub("\\", "/")
+  check(
+    "a renamed folder with a link in it: the buffer behind it keeps file and text",
+    linked
+      and vim.endswith(name, "-new/realdir/x.txt")
+      and vim.api.nvim_buf_get_lines(bufnr, 0, 1, false)[1] == "text",
+    { linked, name }
+  )
+end
+do -- an autocommand of somebody that raises after the new name was given
+  local p = project()
+  local id = vim.api.nvim_create_autocmd("BufFilePost", {
+    callback = function()
+      error("no")
+    end,
+  })
+  rename(p, answer(p, move(p.b, p.other)))
+  vim.api.nvim_del_autocmd(id)
+  check(
+    "an error in BufFilePost: the renamed file is written",
+    read(p.other) == "use bar\n",
+    read(p.other)
+  )
+end
+do
+  local p = project()
+  local folder = vim.fs.dirname(p.a)
+  write(folder .. "-new", "a file\n")
+  rename(p, answer(p, move(folder, folder .. "-new", { overwrite = true })))
+  check(
+    "a folder does not take the place of a file",
+    read(folder .. "-new") == "a file\n" and heard("not of the same kind"),
+    said
+  )
+end
+do -- a file that is not looked at again, as on a share: the spelling has to do
+  local p = project()
+  local file_key = require("replacer.util.file_key")
+  local of = file_key.of
+  file_key.of = function() end
+  rename(p, answer(p, move(p.b, p.other)))
+  file_key.of = of
+  check(
+    "a renamed file on a share: the old one stays away",
+    read(p.other) == "use bar\n" and read(p.b) == nil,
+    { read(p.other), read(p.b) }
+  )
+end
 do -- the client of Neovim: the server hears that the file has another name
   local p = project()
   local told = {}
