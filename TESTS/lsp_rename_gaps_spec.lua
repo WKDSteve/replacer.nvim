@@ -349,6 +349,33 @@ do
   check("a renamed file: undo brings back the old one", read(p.b) == "use foo\n", read(p.b))
 end
 
+do -- the file of the match, in a folder that is renamed; a neighbour with a longer name is none of it
+  local p = project()
+  local folder = vim.fs.dirname(p.a)
+  local near = folder .. "x"
+  vim.fn.mkdir(near, "p")
+  write(near .. "/c.txt", "near\n")
+  local kept = load(near .. "/c.txt")
+  local moved = {
+    kind = "rename",
+    oldUri = lsp_uri.from_fname(folder),
+    newUri = lsp_uri.from_fname(folder .. "-new"),
+  }
+  rename(p, answer(p, moved))
+  check(
+    "a renamed folder: the edits are in its new files, the old ones stay away",
+    read(folder .. "-new/a.txt") == "bar = 1\n"
+      and read(folder .. "-new/b.txt") == "use bar\n"
+      and read(p.a) == nil
+      and read(p.b) == nil,
+    { read(folder .. "-new/a.txt"), read(folder .. "-new/b.txt"), read(p.a), read(p.b), said }
+  )
+  check(
+    "a renamed folder: a buffer beside it keeps its name",
+    vim.fs.basename(vim.fs.dirname(vim.api.nvim_buf_get_name(kept))) == vim.fs.basename(near)
+  )
+end
+
 -- a file operation the server wants confirmed: it alone is left out, the edits are not
 local function both_renamed(p)
   return read(p.a) == "bar = 1\n" and read(p.b) == "use bar\n"

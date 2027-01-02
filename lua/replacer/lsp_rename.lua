@@ -622,6 +622,7 @@ local function leave_out(plan, refused)
         kept[#kept + 1] = change
         if operation.path and not operation.skipped then
           operated[#operated + 1] = { path = operation.path }
+          operation.done = true
           for _, touched in ipairs(operation.files) do
             touched.operated = true
           end
@@ -635,6 +636,57 @@ local function leave_out(plan, refused)
   return operated
 end
 
+---@internal
+--- Notes the loaded buffers of what `operations` rename. The function it returns, called once the edit is applied, gives
+--- those their new name that still have the old one: Neovim does it itself, but on Windows it looks for the buffers by a
+--- path with `\` and finds none (0.12.6). The edits would be written to the old file, which would be back then, and the
+--- renamed one would be without them.
+---@param operations RP_LspOperation[]
+---@return fun()
+local function follow_renames(operations)
+  local moves = {}
+  for _, operation in ipairs(operations) do
+    local old = operation.done and operation.change.kind == "rename" and operation.keys[1]
+    if old then
+      for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+        local name = vim.api.nvim_buf_get_name(bufnr)
+        if vim.api.nvim_buf_is_loaded(bufnr) and vim.bo[bufnr].buftype == "" and name ~= "" then
+          local key = file_key(bufnr)
+          if key == old or vim.startswith(key, old .. "/") then
+            local rest = key:sub(#old + 1) -- of a folder: as the buffer spells it, a key may be in lower case
+            moves[#moves + 1] = {
+              bufnr = bufnr,
+              old = name,
+              new = file_path(operation.change.newUri) .. name:sub(#name - #rest + 1),
+            }
+          end
+        end
+      end
+    end
+  end
+  return function()
+    local stat = (vim.uv or vim.loop).fs_stat
+    for _, move in ipairs(moves) do
+      if
+        vim.api.nvim_buf_is_valid(move.bufnr)
+        and vim.api.nvim_buf_get_name(move.bufnr) == move.old
+        and not stat(move.old)
+        and stat(move.new)
+      then
+        -- what Neovim does: the buffer keeps its number, and is written
+        pcall(vim.api.nvim_buf_call, move.bufnr, function()
+          vim.cmd("silent keepalt saveas! " .. vim.fn.fnameescape(move.new))
+        end)
+        for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+          if bufnr ~= move.bufnr and vim.api.nvim_buf_get_name(bufnr) == move.old then
+            pcall(vim.api.nvim_buf_delete, bufnr, { force = true }) -- `:saveas` leaves one behind
+          end
+        end
+      end
+    end
+  end
+end
+
 ---@class RP_LspOperation
 ---@field change { kind: string }
 ---@field path string|nil     # the file it is about, or what the server calls it
@@ -644,6 +696,7 @@ end
 ---@field allowed boolean|nil # and that is settled: without it, one to be confirmed is left out
 ---@field keys string[]
 ---@field files RP_LspFile[]  # those that are there already
+---@field done boolean|nil    # it is part of the edit that is applied
 
 --- What a server wants to change. Nothing has been changed yet.
 ---@class RP_LspJob
@@ -861,6 +914,7 @@ function M.prepare(items, new_text, timeout_ms)
       end
     end
 
+    local follow = follow_renames(operations)
     local broken = false -- an edit that raised on the way: what it reached is not known
     for _, plan in ipairs(plans) do
       if plan.changes then
@@ -868,6 +922,7 @@ function M.prepare(items, new_text, timeout_ms)
         broken = broken or not ok
       end
     end
+    follow()
 
     if applied and #files + #operated > 0 then
       applied(broken, operated)
