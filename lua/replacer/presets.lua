@@ -5,7 +5,7 @@
 ---   :ReplacePreset {name}   -- re-runs it exactly as saved
 
 local notify = require("replacer.util.notify")
-local may_replace = require("replacer.util.may_replace")
+local json_store = require("replacer.util.json_store")
 
 local M = {}
 
@@ -15,73 +15,20 @@ local function presets_path()
   return vim.fn.stdpath("data") .. "/replacer/presets.json"
 end
 
----@internal
----@param raw string
----@return boolean
-local function is_stored(raw)
-  -- `M.load` reads through `readfile`, which drops a BOM
-  local ok, data = pcall(vim.json.decode, (raw:gsub("^\239\187\191", "")))
-  return ok and type(data) == "table"
-end
+local store = json_store({
+  name = "presets",
+  path = presets_path,
+  valid = function(data)
+    return type(data) == "table"
+  end,
+})
+local save = store.save
 
---- Load the stored presets (name -> body). Never errors; returns {} on any
---- read/parse failure (e.g. first run, no file yet).
----
---- A decode failure on non-empty content is not the same situation as no
---- file existing at all: `M.save`/`M.delete` always rewrite the WHOLE file
---- via `save`, so falling straight through to an empty table here means the
---- very next `:ReplaceSavePreset`/`:ReplacePreset` deletion silently
---- replaces the corrupt file with a fresh one-entry file — every other
---- saved preset is gone with no trace it ever existed. Back up the original
---- bytes once, same as `replacer.history` (same load-modify-save shape), so
---- "the file was briefly unreadable" never turns into "every preset is
---- gone".
+--- Load the stored presets (name -> body), see `replacer.util.json_store` (a damaged file is copied aside, not lost).
 ---@return table<string, table> presets
 ---@return string|nil err  # set when the file is there but cannot be read
 function M.load()
-  local ok, lines = pcall(vim.fn.readfile, presets_path())
-  if not ok then
-    local stat, _, code = (vim.uv or vim.loop).fs_stat(presets_path())
-    if stat or code ~= "ENOENT" then
-      -- not "empty": whoever rewrites the file has to leave it alone
-      return {}, tostring(lines)
-    end
-    return {}
-  end
-  if type(lines) ~= "table" or #lines == 0 then
-    return {}
-  end
-  local raw = table.concat(lines, "\n")
-  local ok_json, data = pcall(vim.json.decode, raw)
-  if not ok_json or type(data) ~= "table" then
-    local _, backup, kerr = may_replace(presets_path(), is_stored)
-    if backup then
-      notify.warn(("presets file is corrupt, original kept at %s"):format(backup))
-    elseif kerr then
-      notify.warn(("presets file is corrupt and is not overwritten: %s"):format(kerr))
-    end
-    return {}
-  end
-  return data
-end
-
----@internal
----@param presets table<string, table>
----@return boolean ok
-local function save(presets)
-  local path = presets_path()
-  -- a file that does not decode (or cannot be read) is only replaced once its bytes are kept
-  local safe, _, kerr = may_replace(path, is_stored)
-  if not safe then
-    notify.error(("presets not saved, %s stays as it is: %s"):format(path, tostring(kerr)))
-    return false
-  end
-  local written, werr = require("lib.nvim.fs.write.to_file")(path, vim.json.encode(presets))
-  if not written then
-    notify.error(("presets not saved: %s"):format(tostring(werr)))
-    return false
-  end
-  return true
+  return store.load()
 end
 
 --- Save `request` under `name`, overwriting any existing preset of that name.

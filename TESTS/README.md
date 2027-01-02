@@ -69,6 +69,7 @@ See `.github/workflows/ci.yml` for the CI call.
   unknown file, a failed edit, a later spot of a rename already done.
 - `lsp_rename_write_spec.lua` — the files the server renames in are written,
   refused by `safe_mode` or a hook, checkpointed and named like the others.
+- `json_store_spec.lua`: history.json and presets.json when damaged (kept aside or left alone, named).
 - `asked_linked_path_spec.lua` — a path through a linked folder is the file of
   its buffer: `:ReplaceHistory`, `:ReplaceBatch` and `:Surround` replace
   nothing when that buffer was closed or changed before the answer.

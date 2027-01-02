@@ -4,7 +4,7 @@
 --- entry via the ui.kit chooser.
 
 local notify = require("replacer.util.notify")
-local may_replace = require("replacer.util.may_replace")
+local json_store = require("replacer.util.json_store")
 
 local M = {}
 
@@ -29,71 +29,20 @@ local function history_path()
   return vim.fn.stdpath("data") .. "/replacer/history.json"
 end
 
----@internal
----@param raw string
----@return boolean
-local function is_stored(raw)
-  -- `M.load` reads through `readfile`, which drops a BOM
-  local ok, data = pcall(vim.json.decode, (raw:gsub("^\239\187\191", "")))
-  return ok and type(data) == "table"
-end
+local store = json_store({
+  name = "history",
+  path = history_path,
+  valid = function(data)
+    return type(data) == "table"
+  end,
+})
+local save = store.save
 
---- Load the stored history, newest first. Never errors; returns {} on any
---- read/parse failure (e.g. first run, no file yet).
----
---- A decode failure on non-empty content is not the same situation as no
---- file existing at all: `M.add` always rewrites the WHOLE file via `save`,
---- so falling straight through to an empty history here means the very next
---- `:Replace` apply silently replaces the corrupt file with a fresh
---- one-entry history — every prior recorded search is gone with no trace it
---- ever existed. The original bytes are backed up once, so "the file was
---- briefly unreadable" never turns into "the history is gone".
+--- Load the stored history, newest first, see `replacer.util.json_store` (a damaged file is copied aside, not lost).
 ---@return table[] history
 ---@return string|nil err  # set when the file is there but cannot be read
 function M.load()
-  local ok, lines = pcall(vim.fn.readfile, history_path())
-  if not ok then
-    local stat, _, code = (vim.uv or vim.loop).fs_stat(history_path())
-    if stat or code ~= "ENOENT" then
-      -- not "empty": whoever rewrites the file has to leave it alone
-      return {}, tostring(lines)
-    end
-    return {}
-  end
-  if type(lines) ~= "table" or #lines == 0 then
-    return {}
-  end
-  local raw = table.concat(lines, "\n")
-  local ok_json, data = pcall(vim.json.decode, raw)
-  if not ok_json or type(data) ~= "table" then
-    local _, backup, kerr = may_replace(history_path(), is_stored)
-    if backup then
-      notify.warn(("history file is corrupt, original kept at %s"):format(backup))
-    elseif kerr then
-      notify.warn(("history file is corrupt and is not overwritten: %s"):format(kerr))
-    end
-    return {}
-  end
-  return data
-end
-
----@internal
----@param history table[]
----@return boolean ok
-local function save(history)
-  local path = history_path()
-  -- a file that does not decode (or cannot be read) is only replaced once its bytes are kept
-  local safe, _, kerr = may_replace(path, is_stored)
-  if not safe then
-    notify.error(("history not saved, %s stays as it is: %s"):format(path, tostring(kerr)))
-    return false
-  end
-  local written, werr = require("lib.nvim.fs.write.to_file")(path, vim.json.encode(history))
-  if not written then
-    notify.error(("history not saved: %s"):format(tostring(werr)))
-    return false
-  end
-  return true
+  return store.load()
 end
 
 --- Record one apply. Only called after a real apply (never for
